@@ -4,12 +4,42 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { readClientBuildRecord } from '../../../scripts/client-build-environment.ts'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
-import { ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspaceZh, ZH_BROWSER_LOCALE } from './support.ts'
 
 const artifacts = fileURLToPath(new URL('../../../.artifacts/home-whale/', import.meta.url))
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
+const official = readClientBuildRecord(repoRoot).environment.DSH_CLIENT_BUILD_PROFILE === 'official'
 
-describe('official home whale in the default web profile', () => {
+it.skipIf(official)('shows the local welcome title without official decorations', async () => {
+  const scaffold = await launchWebScaffold()
+  try {
+    const executablePath = process.env.DSH_PLAYWRIGHT_EXECUTABLE_PATH
+    const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: ZH_BROWSER_LOCALE })
+      await page.goto(scaffold.authenticatedUrl)
+      const title = page.getByText('探索未至之境', { exact: true })
+      await title.waitFor()
+      const headline = title.locator('../..')
+      expect(await headline.textContent()).toBe('探索未至之境')
+      expect(await headline.locator('svg').count()).toBe(0)
+      await headline.click()
+      expect(await page.locator('[data-home-whale]').count()).toBe(0)
+      await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+      const input = page.locator('[data-composer-input]')
+      await input.fill('保留这个试用草稿')
+      expect(await input.innerText()).toBe('保留这个试用草稿')
+    } finally {
+      await browser.close()
+    }
+  } finally {
+    await scaffold.close()
+  }
+}, 120_000)
+
+describe.skipIf(!official)('official home whale in the default web profile', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -34,6 +64,16 @@ describe('official home whale in the default web profile', () => {
     } finally {
       await scaffold?.close()
     }
+  })
+
+  it('animates the official headline mark on hover', async () => {
+    const headline = page.getByText('探索未至之境', { exact: true })
+    const hitbox = headline.locator('xpath=../preceding-sibling::span[1]')
+    const fish = hitbox.locator('svg')
+    expect(await fish.evaluate(node => getComputedStyle(node).color))
+      .toBe(await headline.evaluate(node => getComputedStyle(node).color))
+    await hitbox.hover()
+    expect(await fish.evaluate(node => getComputedStyle(node).animationName)).not.toBe('none')
   })
 
   it('alternates grayscale dot and code breaches on click and respects reduced motion', async () => {

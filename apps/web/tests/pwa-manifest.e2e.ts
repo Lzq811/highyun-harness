@@ -127,16 +127,15 @@ it('decodes every generated and shipped icon with full artwork and its intended 
   } finally { await browser.close() }
 })
 
-it('ships fixed-color favicons selected by document media queries', async () => {
+it('ships one fingerprinted Highyun favicon for both color schemes', async () => {
   const index = await readFile(join(DIST_ROOT, 'index.html'), 'utf8')
-  expect(index).toContain('<link rel="icon" type="image/svg+xml" href="./favicon-dark.svg" media="(prefers-color-scheme: dark)" />')
-  expect(index).toContain('<link rel="icon" type="image/svg+xml" href="./favicon.svg" media="(prefers-color-scheme: light)" />')
-  const light = await readFile(join(DIST_ROOT, 'favicon.svg'), 'utf8')
-  const dark = await readFile(join(DIST_ROOT, 'favicon-dark.svg'), 'utf8')
-  expect(light).not.toContain('<style>')
-  expect(light).toContain('fill="#000"')
-  expect(dark).toContain('fill="#fff"')
-  expect(dark.replace('fill="#fff"', 'fill="#000"')).toBe(light)
+  const icons = index.match(/<link rel="icon"[^>]+>/gu) ?? []
+  expect(icons).toHaveLength(1)
+  const path = /type="image\/png" href="\.\/(assets\/highyun-favicon-[\w-]+\.png)"/u.exec(icons[0] ?? '')?.[1]
+  expect(path).toBeDefined()
+  expect(icons[0]).not.toContain('media=')
+  const shipped = await readFile(join(DIST_ROOT, path!))
+  expect(shipped).toEqual(await readFile(new URL('../src/highyun-favicon.png', import.meta.url)))
 })
 
 it('preserves fractional coverage along the Apple icon curves', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Browser handoff tracks the initiating attempt and cleans up unused tabs. */
+/** Browser handoff tracks the initiating attempt and cleans up unused windows. */
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import { BrowserLogin } from '../src/client/browser-login.ts'
@@ -32,8 +32,9 @@ function setup() {
   browser.begin()
   return { browser, popup, close, replace }
 }
-it('navigates once when waiting-browser arrives after the initial RPC response', () => {
+it('preopens a popup and navigates it once when the authorization URL arrives', () => {
   const { browser, popup, replace, close } = setup()
+  expect(window.open).toHaveBeenCalledExactlyOnceWith('about:blank', '_blank', 'popup,width=520,height=720')
   expect(popup.opener).toBeNull()
   browser.follow(view('initializing'))
   expect(replace).not.toHaveBeenCalled()

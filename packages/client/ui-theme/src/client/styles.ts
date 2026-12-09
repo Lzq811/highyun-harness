@@ -8,8 +8,10 @@ import '../styles/onboarding.css'
 import '../styles/scrollbar.css'
 import '../styles/gradient-shadow-text.css'
 import '../styles/shiki.css'
+import '../styles/highyun.css'
 
 const HAIRLINE_WIDTH = '--dsh-hairline-width'
+const HIGHYUN_PALETTE = 'data-highyun-palette'
 
 /**
  * Publish the current document's DPR-aware stroke width for the theme plugin lifetime.
@@ -18,6 +20,12 @@ const HAIRLINE_WIDTH = '--dsh-hairline-width'
 export function installThemeStyles(ctx: Context): void {
   if (typeof document === 'undefined') return
   const view = document.defaultView
+  if (view !== null && process.env.DSH_CLIENT_BUILD_PROFILE !== 'official') ctx.effect(() => {
+    const root = document.documentElement
+    const hadPalette = root.hasAttribute(HIGHYUN_PALETTE)
+    root.toggleAttribute(HIGHYUN_PALETTE, true)
+    return () => { root.toggleAttribute(HIGHYUN_PALETTE, hadPalette) }
+  }, 'ui-theme: Highyun palette')
   if (view !== null) ctx.effect(() => {
     const root = document.documentElement
     const previousWidth = root.style.getPropertyValue(HAIRLINE_WIDTH)

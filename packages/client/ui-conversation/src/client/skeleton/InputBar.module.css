@@ -400,8 +400,7 @@
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-alias-button-info-fill);
-  /* On-color ink, not the foreground token: the arrow stays white on the blue
-     fill in both themes (design 34:10465). */
+  /* Keep on-color ink for the solid primary fill. */
   color: var(--dsw-alias-label-on-color);
   cursor: pointer;
   transition: background-color 100ms ease;
@@ -421,6 +420,22 @@
 .primary:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.primary.send {
+  color: var(--dsh-highyun-accent, var(--dsw-alias-label-on-color));
+  background: var(--dsh-highyun-tint, var(--dsw-alias-button-info-fill));
+}
+
+:global(html[data-highyun-palette]) .primary.send:disabled {
+  opacity: 1;
+  background: var(--dsw-alias-illustration-background);
+}
+
+@media (hover: hover) {
+  .primary.send:hover:not(:disabled) {
+    background: var(--dsh-highyun-tint-hover, var(--dsw-alias-button-info-hover));
+  }
 }
 
 /* Sending: the message waits for the Host to accept it. The circle keeps its

@@ -133,12 +133,13 @@ function HeroFish({ hovering }: { hovering: boolean }) {
  */
 export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps) {
   const [hovering, setHovering] = useState(false)
+  const officialBrand = process.env.DSH_CLIENT_BUILD_PROFILE === 'official'
   return (
     <div className={css.root}>
       <div className={css.stack}>
         <div className={css.headline}>
           {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
-          <span
+          {officialBrand && <span
             className={css.fishHitbox}
             onPointerEnter={(event) => {
               if (event.pointerType !== 'touch'
@@ -151,11 +152,11 @@ export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps)
             {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
               fallback: <HeroFish hovering={hovering} />,
             })}
-          </span>
+          </span>}
           <span className={css.titleGroup}>
             {/* Own element: keeps the headline text addressable apart from the badge. */}
             <span>{headline ?? t('hero.headline')}</span>
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
+            {officialBrand && headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>
         <div className={css.body}>

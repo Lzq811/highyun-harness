@@ -214,6 +214,22 @@ describe('AppFrame', () => {
     expect(document.title).toBe('DSH Local Build')
   })
 
+  it('uses the Web application name when projecting a session title', () => {
+    const name = document.createElement('meta')
+    name.name = 'application-name'
+    name.content = 'HIGHYUN Harness'
+    document.head.append(name)
+    try {
+      const { rerenderFrame } = mountFrame()
+      expect(document.title).toBe('HIGHYUN Harness')
+      selectedSessionTitle = 'First'
+      rerenderFrame()
+      expect(document.title).toBe('First — HIGHYUN Harness')
+    } finally {
+      name.remove()
+    }
+  })
+
   it('follows the selected durable Session title', () => {
     vi.stubEnv('DSH_CLIENT_TITLE', 'Product')
     selectedSessionTitle = 'First'

@@ -6,12 +6,61 @@ import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
+import { readClientBuildRecord } from '../../../scripts/client-build-environment.ts'
 import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, webSnapshotMode,
 } from './scaffold.ts'
-import { openSettings, ZH_BROWSER_LOCALE } from './support.ts'
+import { connectFreshWorkspace, openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/settings-appearance', import.meta.url))
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
+
+it('applies the Highyun green palette to the composer and Settings in both modes', async (test) => {
+  if (readClientBuildRecord(repoRoot).environment.DSH_CLIENT_BUILD_PROFILE === 'official') return test.skip()
+  const scaffold = await launchWebScaffold()
+  onTestFinished(() => scaffold.close())
+  const executablePath = process.env.DSH_PLAYWRIGHT_EXECUTABLE_PATH
+  const browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
+  onTestFinished(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'en-US' })
+  await page.goto(scaffold.authenticatedUrl)
+  await connectFreshWorkspace(page, scaffold.workspaceCwd)
+  const screenshots = process.env.DSH_SETTINGS_NAV_SCREENSHOTS
+  const composer = page.locator('[data-composer-input]')
+  const send = page.getByRole('button', { name: 'Send message', exact: true })
+  const readSendFill = () => send.evaluate(node => getComputedStyle(node).backgroundColor)
+  const readArrowFill = () => send.locator('svg path').evaluate(node => getComputedStyle(node).fill)
+
+  for (const [scheme, surface, accent, fill, hover, selected] of [
+    ['light', 'rgb(252, 254, 251)', 'rgb(40, 108, 56)', 'rgb(230, 243, 227)', 'rgb(217, 237, 213)', 'rgb(230, 243, 227)'],
+    ['dark', 'rgb(19, 30, 22)', 'rgb(96, 189, 84)', 'rgb(38, 60, 42)', 'rgb(50, 76, 54)', 'rgb(38, 60, 42)'],
+  ] as const) {
+    await scaffold.ctx.get('settings')!.update('ui-theme', { preference: scheme })
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(surface)
+    expect(await send.isDisabled()).toBe(true)
+    expect(await readArrowFill()).toBe(accent)
+    expect(await send.evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+    await expect.poll(readSendFill).not.toBe(fill)
+    await composer.fill('Highyun draft')
+    await expect.poll(() => send.isEnabled()).toBe(true)
+    expect(await composer.evaluate(node => getComputedStyle(node).caretColor)).toBe(accent)
+    expect(await readArrowFill()).toBe(accent)
+    await expect.poll(readSendFill).toBe(fill)
+    await send.hover()
+    await expect.poll(readSendFill).toBe(hover)
+    if (screenshots) await page.screenshot({ path: join(screenshots, `highyun-home-${scheme}.png`) })
+    await composer.fill('')
+    await openSettings(page, 'en')
+    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const general = dialog.getByRole('button', { name: 'General', exact: true })
+    await general.click()
+    await general.waitFor()
+    await expect.poll(() => general.evaluate(node => getComputedStyle(node).backgroundColor)).toBe(selected)
+    if (screenshots) await page.screenshot({ path: join(screenshots, `highyun-settings-${scheme}.png`) })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+  }
+}, 120_000)
 
 /** @param element - Rendered control or card. @returns Its visible geometry and material. */
 function appearance(element: Locator) {

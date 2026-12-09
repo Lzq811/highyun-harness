@@ -1,17 +1,17 @@
-/** Browser tab ownership for one UI-initiated authorization attempt. */
+/** Browser window ownership for one UI-initiated authorization attempt. */
 import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 
-/** Keeps a preopened browser tab separate from Host authorization state. */
+/** Keeps a preopened authorization window separate from Host authorization state. */
 export class BrowserLogin {
   private popup: Window | null = null
   private navigated = false
   private attempt: SignInAttemptId | undefined
 
-  /** @param destination - maps the Host authorization URL to the page the tab opens, read when the tab navigates. */
+  /** @param destination - maps the Host authorization URL when the window navigates. */
   constructor(private readonly destination: (authorizeUrl: string) => string) {}
 
   /**
-   * Preopen a tab and bind it to the attempt returned by the Host.
+   * Preopen a window and bind it to the attempt returned by the Host.
    * @param request - authenticated Host start request.
    * @param latest - most recent streamed state, including frames received before the response.
    * @returns after this UI is following the new attempt.
@@ -27,15 +27,15 @@ export class BrowserLogin {
     }
   }
 
-  /** Preopen a tab during the user's click; blocked popups need the copy-link route. */
+  /** Request a popup during the user's click; browsers can fall back to a tab or block it. */
   begin(): void {
     this.dispose()
-    this.popup = window.open('about:blank', '_blank')
+    this.popup = window.open('about:blank', '_blank', 'popup,width=520,height=720')
     if (this.popup) this.popup.opener = null
   }
 
   /**
-   * Bind the preopened tab to its Host attempt.
+   * Bind the preopened window to its Host attempt.
    * @param view - initial RPC response identifying this UI's attempt.
    */
   follow(view: AccountView): void {
@@ -44,7 +44,7 @@ export class BrowserLogin {
   }
 
   /**
-   * Navigate or close the pending tab when its attempt changes.
+   * Navigate or close the pending window when its attempt changes.
    * @param view - latest Host state.
    */
   update(view: AccountView | undefined): void {
@@ -55,7 +55,7 @@ export class BrowserLogin {
       return
     }
     if (attempt?.phase === 'succeeded') {
-      // A tab that never reached the authorization page stays blank; the Host finished without it.
+      // A window that never reached the authorization page stays blank; the Host finished without it.
       if (!this.navigated) this.popup?.close()
       this.popup = null
       this.attempt = undefined
@@ -66,7 +66,7 @@ export class BrowserLogin {
     if (this.popup && !this.popup.closed) this.popup.location.replace(this.destination(attempt.authorizeUrl))
   }
 
-  /** Close the owned authorization tab and stop following its attempt. */
+  /** Close the owned authorization window and stop following its attempt. */
   dispose(): void {
     this.popup?.close()
     this.popup = null

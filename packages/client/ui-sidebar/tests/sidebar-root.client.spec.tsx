@@ -271,10 +271,12 @@ describe('SidebarRoot shell', () => {
     expect(startSession).not.toHaveBeenCalled()
   })
 
-  it('renders generic brand fallbacks when no package fills the slots', () => {
+  it.each([undefined, 'local', 'official'])('renders the sidebar brand for build profile %s', (profile) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', profile)
     vi.stubEnv('DSH_CLIENT_COMMIT_HASH', '0123456')
     vi.stubEnv('DSH_CLIENT_GIT_DIRTY', 'true')
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    const startSession = vi.fn()
     const { container } = render(<SidebarRoot
       drawer={false} animating={false}
       collapsed={false} width={300}
@@ -284,21 +286,31 @@ describe('SidebarRoot shell', () => {
       useShortcuts={selector => selector([])}
       useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
-      startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
+      startSession={startSession} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
       renderFactorySlot={() => null}
       renderSlot={((_key: string, _owner: unknown, options?: { fallback?: ReactNode }) =>
         options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    expect(screen.getByText('DSH Local Build')).toBeTruthy()
-    expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
-    expect(container.querySelector('svg')).not.toBeNull()
+    if (profile !== 'official') {
+      const logo = container.querySelector<HTMLImageElement>('img[src$="high-yun-harness-logo.svg"]')
+      expect(logo).not.toBeNull()
+      expect(screen.queryByText('DSH Local Build')).toBeNull()
+      expect(screen.queryByText('1.2.3-rc.4-0123456-dirty')).toBeNull()
+      fireEvent.click(logo!)
+      expect(startSession).toHaveBeenCalledOnce()
+    } else {
+      expect(screen.getByText('DSH Local Build')).toBeTruthy()
+      expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
+      expect(container.querySelector('svg')).not.toBeNull()
+    }
   })
 
   it.each([
     [{ DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3'],
     [{ DSH_CLIENT_COMMIT_HASH: 'abcdef0', DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3-abcdef0'],
   ])('omits unavailable build-version suffixes from %j', (environment, expected) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
     render(<SidebarRoot
       drawer={false} animating={false}
@@ -320,6 +332,7 @@ describe('SidebarRoot shell', () => {
   })
 
   it.each([false, true])('copies the local-build version from the fallback mark and name (darwin=%s)', async (darwin) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     if (darwin) document.documentElement.dataset.platform = 'darwin'
     vi.stubEnv('DSH_CLIENT_COMMIT_HASH', 'abcdef0')
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -381,6 +394,7 @@ describe('SidebarRoot shell', () => {
   })
 
   it('retains the local-build fallback without complete build metadata', () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     render(<SidebarRoot
       drawer={false} animating={false}
       collapsed={false} width={300}

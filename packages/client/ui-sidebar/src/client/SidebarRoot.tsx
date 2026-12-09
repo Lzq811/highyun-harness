@@ -33,6 +33,7 @@ import type {
 } from './contract/slots.ts'
 import { FIXED_PANEL_ID } from './panel-pins.ts'
 import { createScrollHandoff } from './scroll-handoff.ts'
+import highyunLogoUrl from './assets/high-yun-harness-logo.svg'
 import css from './SidebarRoot.module.css'
 
 /** Wide-content unmount delay; matches the 150ms wide-content fade-out. */
@@ -237,7 +238,8 @@ export function SidebarRoot({
       && event.clientY >= rect.top && event.clientY < rect.bottom)
   }
 
-  const buildVersion = localBuildVersion()
+  const highyunBrand = process.env.DSH_CLIENT_BUILD_PROFILE !== 'official'
+  const buildVersion = highyunBrand ? undefined : localBuildVersion()
   // The local-build fallbacks copy the badge text; the brand button below
   // skips New Session for clicks inside them. The click still bubbles, so
   // document-level outside-click listeners see it.
@@ -273,7 +275,7 @@ export function SidebarRoot({
       >
         {!wide && !windowsTitlebar && (
           <span className={css.railMark} aria-hidden="true">
-            {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <FishLogo size={24} /> })}
+            {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: highyunBrand ? null : <FishLogo size={24} /> })}
           </span>
         )}
         {/* Rail icons render at 18 (figma rail spec); expanded keeps the glyph-native sizes. */}
@@ -313,26 +315,29 @@ export function SidebarRoot({
             the collapsed rail's logo is the expand toggle below instead.
             Mouse clicks on the local-build fallbacks copy the version instead. */}
         {wide && (() => {
+          let fallbackMark = null
+          let fallbackName
+          if (highyunBrand) {
+            fallbackName = <img className={css.highyunLogo} src={highyunLogoUrl} width={4790} height={418} alt="" />
+          } else if (buildVersion === undefined) {
+            fallbackMark = <FishLogo size={24} />
+            fallbackName = <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
+          } else {
+            fallbackMark = <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>
+            fallbackName = (
+              <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
+                <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
+                <span className={css.buildVersion}>{buildVersion}</span>
+              </span>
+            )
+          }
           const identity = (
             <span className={css.brandIdentity} aria-hidden="true">
               <span className={css.brandMark}>
-                {renderSlot('sidebar.brand.mark', { size: 24 }, {
-                  fallback: buildVersion === undefined
-                    ? <FishLogo size={24} />
-                    : <span className={css.copyVersion} data-copy-version onClick={copyVersion(buildVersion)}><FishLogo size={24} /></span>,
-                })}
+                {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: fallbackMark })}
               </span>
               <span className={css.brandName}>
-                {renderSlot('sidebar.brand.name', {}, {
-                  fallback: buildVersion === undefined
-                    ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
-                    : (
-                      <span className={clsx(css.localBuildBrand, css.copyVersion)} data-copy-version onClick={copyVersion(buildVersion)}>
-                        <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
-                        <span className={css.buildVersion}>{buildVersion}</span>
-                      </span>
-                    ),
-                })}
+                {renderSlot('sidebar.brand.name', {}, { fallback: fallbackName })}
               </span>
             </span>
           )

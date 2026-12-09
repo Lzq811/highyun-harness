@@ -93,6 +93,7 @@ function fireResize(el: Element, inlineSize = 0): void {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   resizeObservers.length = 0
 })
@@ -436,6 +437,7 @@ function mount(
 
 describe('Hero chrome', () => {
   it('renders the English preview badge through the hero locale seat', () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     const renderSlot = vi.fn<(key: string, owner: object, opts?: { fallback?: ReactNode }) => ReactNode>(() => null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
     expect(view.getByText('Into the Unknown')).toBeTruthy()
@@ -448,6 +450,7 @@ describe('Hero chrome', () => {
   })
 
   it('shows an owner headline instead of the default headline and preview badge', () => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', 'official')
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
     expect(view.queryByText('Into the Unknown')).toBeNull()
@@ -601,7 +604,8 @@ describe('ConversationRoot resident composer', () => {
     expect(seat?.contains(fallback)).toBe(true)
   })
 
-  it('hero phase: keeps sidebar controls accessible while hiding conversation chrome', () => {
+  it.each([undefined, 'local', 'official'])('hero phase: keeps controls accessible in profile %s', (profile) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', profile)
     const b = mount(
       sessionSnapshotOf({ blank: true }),
       [
@@ -620,7 +624,13 @@ describe('ConversationRoot resident composer', () => {
     expect(b.headerFactory).not.toHaveBeenCalled()
     expect(b.slotCalls).not.toContain('conversation.session.header.actions')
     expect(b.view.getByText('探索未至之境')).toBeTruthy()
-    expect(b.view.getByText('预览版')).toBeTruthy()
+    if (profile === 'official') {
+      expect(b.view.getByText('预览版')).toBeTruthy()
+      expect(b.slotCalls).toContain('conversation.hero.brand.mark')
+    } else {
+      expect(b.view.queryByText('预览版')).toBeNull()
+      expect(b.slotCalls).not.toContain('conversation.hero.brand.mark')
+    }
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
     // persistence mirror stays bound (ConversationSession mounts chrome-hidden

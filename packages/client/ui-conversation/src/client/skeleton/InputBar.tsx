@@ -569,7 +569,7 @@ export const InputBar = memo(function InputBar({
               <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
                 <button
                   type="button"
-                  className={css.primary}
+                  className={clsx(css.primary, !primaryStops && !primaryRetries && !sending && css.send)}
                   aria-label={primaryLabel}
                   aria-busy={sending}
                   data-sending={sending ? '' : undefined}

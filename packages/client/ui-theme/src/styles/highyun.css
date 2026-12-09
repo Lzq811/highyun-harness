@@ -1,0 +1,38 @@
+/* Highyun wordmark palette. Use deeper ink for small text and white-on-green controls. */
+html[data-highyun-palette] body {
+  --dsh-highyun-leaf: #60bd54;
+  --dsh-highyun-green: #3ca249;
+  --dsh-highyun-forest: #286c38;
+  --dsh-highyun-canopy: #184e29;
+  --dsh-highyun-paper: #f7fbf6;
+  --dsh-highyun-night: #131e16;
+  --dsh-highyun-accent: light-dark(var(--dsh-highyun-forest), var(--dsh-highyun-leaf));
+  --dsh-highyun-tint: light-dark(#e6f3e3, #263c2a);
+  --dsh-highyun-tint-hover: light-dark(#d9edd5, #324c36);
+
+  --dsw-alias-bg-base: light-dark(#fcfefb, var(--dsh-highyun-night));
+  --dsw-alias-bg-layer-1: light-dark(#fff, #1b291e);
+  --dsw-alias-bg-layer-2: light-dark(#fff, #223225);
+  --dsw-alias-bg-layer-3: light-dark(#fff, #2a3b2d);
+  --dsw-alias-brand-primary: var(--dsh-highyun-accent);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--dsh-highyun-accent);
+  --dsw-alias-brand-text: var(--dsh-highyun-accent);
+  --dsw-alias-button-primary-hover: light-dark(var(--dsh-highyun-canopy), #83cd79);
+  --dsw-alias-button-info-fill: light-dark(var(--dsh-highyun-forest), #347e41);
+  --dsw-alias-button-info-hover: light-dark(var(--dsh-highyun-canopy), #398343);
+  --dsw-alias-button-ghost-active-fill: var(--dsh-highyun-tint);
+  --dsw-alias-button-ghost-active-hover: var(--dsh-highyun-tint-hover);
+  --dsw-alias-appearance-selected-border: var(--dsh-highyun-accent);
+  --dsw-alias-link: var(--dsh-highyun-accent);
+  --dsw-alias-state-business-primary: var(--dsh-highyun-accent);
+  --dsw-alias-state-business-tertiary: var(--dsh-highyun-tint);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsh-highyun-green) 28%, transparent);
+  --dsw-alias-onboarding-accent: var(--dsh-highyun-green);
+  --dsw-alias-toast-action: var(--dsh-highyun-leaf);
+  --dsw-specific-bubble: var(--dsh-highyun-tint);
+  --dsw-specific-bubble-highlight: light-dark(#d6ebd3, #365639);
+  --dsw-specific-input-major: var(--dsw-alias-bg-layer-1);
+  --dsw-specific-sidebar-fill: light-dark(var(--dsh-highyun-paper), #19271c);
+  --dsw-specific-sidebar-nav-item-active: var(--dsh-highyun-tint);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsh-highyun-tint);
+}

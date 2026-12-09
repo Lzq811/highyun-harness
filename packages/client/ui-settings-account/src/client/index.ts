@@ -66,7 +66,7 @@ export function apply(ctx: Context): void {
   let snapshot: AccountSnapshot = {
     view: undefined, details: undefined, avatar: undefined, failed: false, loginVisible: false, desktopOnboardingVisible: desktop,
   }
-  // Desktop main opens the authorization page natively; a plain browser opens it in a tab it owns.
+  // Desktop main opens the authorization page natively; Web requests a separate popup.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
   const listeners = new Set<() => void>()

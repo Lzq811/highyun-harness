@@ -20,6 +20,7 @@ afterEach(async () => {
   if (previousWidth === '') document.documentElement.style.removeProperty(HAIRLINE_WIDTH)
   else document.documentElement.style.setProperty(HAIRLINE_WIDTH, previousWidth, previousPriority)
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
@@ -32,6 +33,15 @@ async function mountStyles() {
 }
 
 describe('ui-theme client styles', () => {
+  it.each([undefined, 'local', 'official'])('scopes the Highyun palette to non-official builds (%s)', async (profile) => {
+    vi.stubEnv('DSH_CLIENT_BUILD_PROFILE', profile)
+    const root = document.documentElement
+    const fiber = await mountStyles()
+    expect(root.hasAttribute('data-highyun-palette')).toBe(profile !== 'official')
+    await fiber.dispose()
+    expect(root.hasAttribute('data-highyun-palette')).toBe(false)
+  })
+
   it('leaves stylesheet installation to module resources and restores DPR on plugin disposal', async () => {
     const before = document.querySelectorAll('style, link[rel="stylesheet"]').length
     const fiber = await mountStyles()
