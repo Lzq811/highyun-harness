@@ -6,6 +6,9 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const SUPPORTED_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])
 
+/** macOS bundle and executable name assigned by electron-builder. */
+export const MACOS_PRODUCT_NAME = 'HIGHYUN Harness'
+
 /**
  * Resolve the fixed build target selected by a packaging environment.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.

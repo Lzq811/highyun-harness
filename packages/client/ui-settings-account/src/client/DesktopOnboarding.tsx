@@ -130,7 +130,7 @@ export function DesktopOnboarding({
   return <>
     <OnboardingSurface exiting={exiting}>
       <section key={step} ref={page} className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale} aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
-        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy} onStart={startOnboarding} />}
+        {step === 'welcome' && <OnboardingWelcomeStep t={t} heading={heading} busy={busy} onStart={startOnboarding} />}
         {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy}
           funded={state.creditFunded} canRecharge={canRecharge} onContinue={continueFromCredit}
           onRecharge={rechargeCredit} onLater={laterCredit} />}

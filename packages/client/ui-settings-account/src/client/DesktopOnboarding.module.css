@@ -87,14 +87,19 @@
 
 .welcomeIllustration {
   position: absolute;
-  left: min(calc(41.667vw + 112.5px), 712.5px);
-  top: clamp(32px, calc(31.608vh - 157.65px), 133.145px);
-  width: 1247px;
-  height: 822px;
+  top: 50%;
+  left: max(68%, 700px);
+  right: clamp(40px, 7vw, 150px);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2;
+  padding: clamp(24px, 4vw, 72px);
+  border: 1px solid light-dark(#286c3833, #60bd544d);
+  border-radius: 24px;
+  background: linear-gradient(145deg, light-dark(#f7fbf6, #243728), light-dark(#e6f3e3, #131e16));
+  transform: translateY(-50%);
   pointer-events: none;
 }
-
-.welcomeArtwork { position: absolute; left: -67px; top: -40px; width: 1331px; height: auto; }
 
 .illustration img { display: block; width: 100%; height: auto; }
 
@@ -276,16 +281,21 @@
   .creditActions { margin-top: 32px; }
 }
 
-@media (max-width: 1200px) {
-  .welcomeIllustration { left: calc(73.333vw - 267.5px); }
-}
-
-@media (min-height: 920px) {
-  .welcomeIllustration { top: calc(50% - 326.855px); }
-}
-
 @media (max-width: 1100px) {
   .page { --page-padding: 40px; }
+
+  .welcome { display: grid; align-content: center; gap: 24px; padding: var(--page-padding); }
+  .welcome .copy { position: static; width: min(520px, 100%); transform: none; }
+  .welcomeIllustration {
+    position: static;
+    order: -1;
+    width: min(240px, 100%);
+    aspect-ratio: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    transform: none;
+  }
 
   .copy h1 { font-size: 26px; line-height: 40px; }
 

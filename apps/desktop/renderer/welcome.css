@@ -97,7 +97,9 @@ body {
   display: block;
   flex: none;
   width: 100%;
+  max-width: 240px;
   height: 40px;
+  object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
 }

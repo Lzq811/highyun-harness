@@ -48,12 +48,13 @@ function mount(step: DesktopOnboardingState['progress']['step'] = 'welcome', bal
   }
 }
 
-it.each(['light', 'dark'] as const)('renders only the %s artwork for the active palette', (colorScheme) => {
+it.each(['light', 'dark'] as const)('uses the Highyun wordmark and the %s credit artwork', (colorScheme) => {
   mount('welcome', 'positive', 'ready', zh, false, false, colorScheme)
   const welcome = document.querySelectorAll<HTMLImageElement>('[data-desktop-onboarding] img')
   expect([...welcome].map(image => image.getAttribute('src'))).toEqual([
-    expect.stringMatching(colorScheme === 'dark' ? /onboarding-welcome-zh-dark/ : /onboarding-welcome-zh\.webp/),
+    expect.stringMatching(/onboarding-highyun\.svg/),
   ])
+  expect(screen.getByRole('heading', { name: '欢迎使用 HIGHYUN Harness' })).toBeTruthy()
   cleanup()
   mount('credit', 'positive', 'ready', zh, false, false, colorScheme)
   const credit = document.querySelectorAll<HTMLImageElement>('[data-desktop-onboarding] img')

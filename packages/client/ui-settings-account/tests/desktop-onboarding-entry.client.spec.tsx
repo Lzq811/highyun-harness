@@ -90,10 +90,10 @@ function mount(initiallyDone = false, initiallyLoading = false, reducedMotion = 
   }
 }
 
-it('shows the artwork of the theme palette it reads through useTheme', () => {
+it('shows the Highyun wordmark in the dark theme', () => {
   mount(false, false, false, 'dark')
   const images = [...document.querySelectorAll<HTMLImageElement>('[data-desktop-onboarding] img')]
-  expect(images.map(image => image.getAttribute('src'))).toEqual([expect.stringMatching(/onboarding-welcome-zh-dark/)])
+  expect(images.map(image => image.getAttribute('src'))).toEqual([expect.stringMatching(/onboarding-highyun\.svg/)])
 })
 
 it('retains the last page while successful completion reveals the workspace', () => {

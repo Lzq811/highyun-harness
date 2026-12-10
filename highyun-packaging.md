@@ -1,0 +1,108 @@
+# Highyun Harness 各端打包指令
+
+以下命令均在 `highyun-harness` 仓库根目录运行，不在外层 `HighyunHarness` 或上游对照仓库中执行。仓库指定 `pnpm 11.28.5`，Node.js 版本要求为 `^24.22.3 || >=26.13.1`；当前 fork 固定 Node.js `26.14.0`，Windows 桌面打包文档建议使用 Node 24。
+
+首次检出或锁文件更新后安装依赖：
+
+```sh
+pnpm install --frozen-lockfile
+```
+
+## Web
+
+完整构建会生成 Web 入口、动态客户端插件和 Host 所需产物。`DSH_GATE_CONCURRENCY=1` 限制构建步骤并发，适合希望降低本机资源占用时使用。
+
+```sh
+DSH_GATE_CONCURRENCY=1 pnpm run build:artifacts --profile local
+DSH_HOME="$PWD/../.highyun-harness" pnpm dsh web
+```
+
+启动后访问 `http://127.0.0.1:3080`，以终端打印的地址为准。若端口已有旧实例，先停止旧实例再启动；无需清空本地数据。
+
+仅修改 `index.html` 或 favicon 等 Web 入口资源、且已有完整产物时，可用 `pnpm run build:web` 局部构建。入口输出在 `apps/web/dist/`，不能单独复制到静态服务器作为完整部署；应用仍需要 Node Host 提供动态插件、API 和 WebSocket。改动登录、主题或其他客户端插件后，优先跑完整构建。
+
+### 部署到服务器
+
+在目标服务器检出 **Highyun fork**，安装本指南开头指定的 Node.js 与 pnpm，先执行 `pnpm install --frozen-lockfile`，再执行上面的 `build:artifacts`。建议直接在目标平台构建，避免搬运本机生成的原生依赖。用专用非 root 用户运行服务，将 `DSH_HOME` 指向该用户可写的持久目录（下例为 `$HOME/.highyun-harness`）；更新代码、重建或重启时继续使用同一目录，并限制目录和备份的访问权限。
+
+**方案 A：个人使用，走 SSH 隧道。** 在服务器的仓库根目录运行：
+
+```sh
+DSH_HOME="$HOME/.highyun-harness" pnpm dsh web \
+  --host 127.0.0.1 --port 3080 --no-open
+```
+
+在自己的电脑另开终端执行 `ssh -N -L 127.0.0.1:3080:127.0.0.1:3080 user@server.example.com`（替换 SSH 用户和地址）。保持隧道开启，在本机浏览器打开服务端打印的含启动 token 的 `http://127.0.0.1:3080/…` 完整链接。不需要开放服务器的 `3080` 端口；先确认本机 `3080` 未被其他实例占用。
+
+**方案 B：使用域名，通过 Nginx 提供 HTTPS。** 先将实际域名解析到服务器并配置有效 TLS 证书。Nginx 与 Node Host 在同一台服务器时，Host 继续只监听回环地址，不对外开放 `3080`。在服务器仓库根目录运行（替换示例域名）：
+
+```sh
+DSH_HOME="$HOME/.highyun-harness" pnpm dsh web \
+  --host 127.0.0.1 --port 3080 --no-open \
+  --public-url https://harness.example.com/ --trusted-host harness.example.com
+```
+
+将下面的 `location` 放进该域名已有的 HTTPS `server` 块，示例使用域名根路径，`proxy_cookie_flags` 需要 Nginx 1.19.3 或更新版本：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 3600s;
+    proxy_cookie_flags ~ secure;
+    access_log off;
+}
+```
+
+运行 `sudo nginx -t`，通过后再执行 `sudo systemctl reload nginx`（适用于 systemd Linux）。`--public-url` 只决定公告链接，`--trusted-host` 才允许浏览器以该域名访问；它们都不替代认证。首次访问使用启动时打印的完整 HTTPS 链接，由应用将 token 换成会话 Cookie。含 token 的 URL 和启动日志应视为凭据，不要贴到群聊或写入代理、网关的访问日志。建议将域名入口限制在 VPN 或受信网络内，只给可信操作者访问；服务能访问宿主机上运行用户有权访问的工作区，并执行工具。
+
+**上线检查：** 用启动链接打开页面，刷新后确认仍能进入，再发一条测试消息确认 API 和 WebSocket 都能工作。远程 HTTPS 域名不符合 DeepSeek 账号登录的回环 HTTP 回调要求，请在「设置 → 模型」里配置 API Key。长期运行时，用 `systemd` 等进程管理器托管服务，设置仓库为工作目录，并为服务用户配置 Node、pnpm 的可执行路径和固定 `DSH_HOME`。若需要部署到 `/ui/` 等子路径，代理还要剥离前缀并改写 Cookie 路径，见[上游反代指南](docs/user/guide/public-deployments.zh.md)。
+
+## macOS
+
+在 Apple Silicon Mac 上构建 ARM64 本地测试包：
+
+```sh
+pnpm run package:desktop:mac:arm64:unsigned --check
+pnpm run package:desktop:mac:arm64:unsigned
+```
+
+Intel 目标将命令中的 `mac:arm64` 换为 `mac:x64`；在 Apple Silicon 上构建 x64 需要 Rosetta。桌面打包会自行构建依赖，不用先跑 `build:web`。
+
+- 输出目录：`apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/`；Intel 目标为 `mac-x64`。成功时终端会打印 `DMG:` 和绝对路径。
+- 测试包不需要 Apple 证书、Apple 账号或 `.env.macos`。应用用本地 ad-hoc 签名，DMG 不签名，也没有 Apple 公证。可以挂载 DMG 并复制应用；首次启动可能需要在「系统设置 → 隐私与安全性」中批准，受设备策略限制。
+- 正式分发使用 `pnpm run package:desktop:mac:arm64`（Intel 对应 `mac:x64`），按 [macOS 配置模板](apps/desktop/.env.macos.example) 配置发布环境、Developer ID Application 证书和私钥（`.p12`）、Team ID 及一套 Apple 公证凭据。真实凭据不提交到 Git。
+
+如果日志停在 `download:electron` 且 GitHub 下载很慢，可以仅为本次打包指定 Electron 镜像。若停在 `prepare:primary-runtime`，Electron 镜像不会加速该阶段；下面的超时设置只延长 Node、Python 等运行时资源的下载等待时间。重试前先确认没有其他打包进程写入同一目标目录。
+
+```sh
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
+DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS=3600000 \
+pnpm run package:desktop:mac:arm64:unsigned
+```
+
+## Windows
+
+本仓库的 Windows 安装包须在 Windows x64 机器或 runner 上构建。准备 Git、PowerShell 7、`tar`、Python、Visual C++ Build Tools、Windows SDK 和 .NET SDK。参考 [Windows 配置模板](apps/desktop/.env.windows.example) 创建 `apps/desktop/.env.windows`。
+
+未签名构建也要填写 `DSH_DESKTOP_APP_ID` 和对应环境的强制更新策略，包括真实的 HTTPS 服务地址，例如测试环境的 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`。这是服务配置，不是代码签名证书。
+
+```powershell
+pnpm run package:desktop:win:x64:unsigned --check
+pnpm run package:desktop:win:x64:unsigned
+```
+
+- 输出目录：`apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`，产物为 `.exe`。
+- 测试包不需要代码签名证书或 EV Token。安装时可能出现 SmartScreen 警告，也可能受设备管理策略限制。
+- 正式分发使用 `pnpm run package:desktop:win:x64`。本仓库的签名流程使用代码签名证书、SignTool 和硬件 Token 中的私钥，具体配置见 [Windows 签名文档](apps/desktop/windows-signing/README.zh.md)。证书私钥和 PIN 不提交到 Git。
+
+## 找不到安装包
+
+`--check` 只做前置检查，不会生成安装包。`.desktop-build` 是隐藏目录，打包日志在 `apps/desktop/.desktop-build/packaging-runs/`。找不到产物时，先确认完整构建已退出，再查看最新一轮的 `result.json` 和 `events.jsonl`；缺少 `result.json` 不能视为成功。构建完成后仍应在目标设备上实际安装并启动一次。
+
+签名包的默认产物目录为对应目标下的 `artifacts/`。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装后的应用名仍为 `DeepSeek Harness`，安装包文件名仍沿用 `deepseek-harness`。
+
+参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)

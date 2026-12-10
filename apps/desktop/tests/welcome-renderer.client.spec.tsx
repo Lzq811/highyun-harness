@@ -51,7 +51,10 @@ describe('desktop welcome presentation', () => {
   it.each(['zh-CN', 'en'])('renders the %s entry and API-key step', async (language) => {
     const view = mount(language)
     expect(view.document.documentElement.lang).toBe(language)
-    expect(view.document.querySelector('img')!.getAttribute('src')).toBe('assets/welcome-brand.svg')
+    const logo = view.document.querySelector('img')!
+    expect(logo.getAttribute('src')).toBe('assets/high-yun-harness-logo.svg')
+    expect(logo.alt).toBe('HIGHYUN Harness')
+    expect(readFileSync(join(import.meta.dirname, '../renderer', logo.getAttribute('src')!), 'utf8')).toContain('<svg')
     await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}.expected.txt`)
     fireEvent.click(view.button('#api-key'))
     expect(view.document.activeElement).toBe(view.input)
