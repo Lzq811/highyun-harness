@@ -13,7 +13,7 @@ import {
   desktopUpdateMetadataFilename,
   resolveDesktopUploadConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-import { desktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { DESKTOP_ARTIFACT_PREFIX, desktopTargetBuildPaths, LEGACY_DESKTOP_ARTIFACT_PREFIX } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
 
 export type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
@@ -88,10 +88,10 @@ async function manifestVersion(path: string, label: string): Promise<string> {
   return stringField((await jsonFile(path, label)).version, `${label}.version`)
 }
 
-function updateFileInfo(value: unknown, label: string, expectedFilename: string): UpdateFileInfo {
+function updateFileInfo(value: unknown, label: string, expectedFilename: string, legacyFilename: string): UpdateFileInfo {
   const info = object(value, label)
   const filename = stringField(info.url ?? info.path, `${label}.url`)
-  if (filename !== basename(filename) || filename !== expectedFilename) {
+  if (filename !== expectedFilename && filename !== legacyFilename) {
     throw new Error(`desktop upload: ${label} must reference ${expectedFilename}, received ${filename}`)
   }
   return {
@@ -222,9 +222,13 @@ export async function createDesktopUploadPlan(
     throw new Error(`desktop upload: ${metadataFilename}.files must contain exactly one target update file`)
   }
 
-  const base = `deepseek-harness-${buildVersion}-${target.os}-${target.arch}`
+  const targetVersion = `${buildVersion}-${target.os}-${target.arch}`
+  const expectedBase = `${DESKTOP_ARTIFACT_PREFIX}-${targetVersion}`
+  const legacyBase = `${LEGACY_DESKTOP_ARTIFACT_PREFIX}-${targetVersion}`
   const updaterExtension = target.platform === 'darwin' ? 'zip' : 'exe'
-  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${updaterExtension}`)
+  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`,
+    `${expectedBase}.${updaterExtension}`, `${legacyBase}.${updaterExtension}`)
+  const base = basename(updaterInfo.filename, `.${updaterExtension}`)
   const updaterPath = await verifyChecksummedArtifact(artifactsRoot, updaterInfo)
   const artifacts: DesktopUploadArtifact[] = []
   const binaryPrefix = update.binaryKeyPrefix

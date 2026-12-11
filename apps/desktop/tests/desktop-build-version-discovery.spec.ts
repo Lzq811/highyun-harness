@@ -41,11 +41,11 @@ describe('desktop build version discovery', () => {
       .resolves.toBe(`${STABLE}-test.${DATE}.5`)
   })
 
-  it('numbers after the highest local artifact for the same date', async () => {
+  it('numbers after the highest local artifact across both brands for the same date', async () => {
     const artifactsRoot = await artifactsWith([
       `deepseek-harness-${PRERELEASE}.${DATE}.1-win-x64.exe`,
-      `deepseek-harness-${PRERELEASE}.${DATE}.2-win-x64.exe`,
-      `deepseek-harness-${PRERELEASE}.${DATE}.10-win-x64.exe`,
+      `highyun-harness-${PRERELEASE}.${DATE}.2-win-x64.exe`,
+      `highyun-harness-${PRERELEASE}.${DATE}.10-win-x64.exe`,
     ])
     await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target: 'win-x64', environment: {}, date: DATE, artifactsRoot }))
       .resolves.toBe(`${PRERELEASE}.${DATE}.11`)
@@ -64,8 +64,8 @@ describe('desktop build version discovery', () => {
 
   it('reads macOS artifact names too', async () => {
     const artifactsRoot = await artifactsWith([
-      `deepseek-harness-${PRERELEASE}.${DATE}.3-mac-arm64.dmg`,
-      `deepseek-harness-${PRERELEASE}.${DATE}.3-mac-arm64.zip`,
+      `highyun-harness-${PRERELEASE}.${DATE}.3-mac-arm64.dmg`,
+      `highyun-harness-${PRERELEASE}.${DATE}.3-mac-arm64.zip`,
     ])
     await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target: 'mac-arm64', environment: {}, date: DATE, artifactsRoot }))
       .resolves.toBe(`${PRERELEASE}.${DATE}.4`)

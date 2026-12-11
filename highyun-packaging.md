@@ -72,11 +72,30 @@ pnpm run package:desktop:mac:arm64:unsigned
 
 Intel 目标将命令中的 `mac:arm64` 换为 `mac:x64`；在 Apple Silicon 上构建 x64 需要 Rosetta。桌面打包会自行构建依赖，不用先跑 `build:web`。
 
+```sh
+pnpm run package:desktop:mac:x64:unsigned --check
+pnpm run package:desktop:mac:x64:unsigned
+```
+
 - 输出目录：`apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/`；Intel 目标为 `mac-x64`。成功时终端会打印 `DMG:` 和绝对路径。
 - 测试包不需要 Apple 证书、Apple 账号或 `.env.macos`。应用用本地 ad-hoc 签名，DMG 不签名，也没有 Apple 公证。可以挂载 DMG 并复制应用；首次启动可能需要在「系统设置 → 隐私与安全性」中批准，受设备策略限制。
 - 正式分发使用 `pnpm run package:desktop:mac:arm64`（Intel 对应 `mac:x64`），按 [macOS 配置模板](apps/desktop/.env.macos.example) 配置发布环境、Developer ID Application 证书和私钥（`.p12`）、Team ID 及一套 Apple 公证凭据。真实凭据不提交到 Git。
 
-如果日志停在 `download:electron` 且 GitHub 下载很慢，可以仅为本次打包指定 Electron 镜像。若停在 `prepare:primary-runtime`，Electron 镜像不会加速该阶段；下面的超时设置只延长 Node、Python 等运行时资源的下载等待时间。重试前先确认没有其他打包进程写入同一目标目录。
+### Electron 下载超时
+
+如果 `download:electron` 阶段出现 `fetch failed`，且 `events.jsonl` 显示连接 `github.com:443` 超时，可以用以下命令重试。`ELECTRON_MIRROR` 只对本次命令生效。重试前先确认没有其他打包进程写入同一目标目录。
+
+```sh
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
+pnpm run package:desktop:mac:arm64:unsigned
+```
+
+```sh
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
+pnpm run package:desktop:mac:x64:unsigned
+```
+
+如果超时发生在 `prepare:primary-runtime`，切换 Electron 镜像不会加速该阶段。若同时希望延长 Node.js、Python 等运行时资源的下载等待时间，可在同一条命令里加上 `DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS`：
 
 ```sh
 ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ \
@@ -103,6 +122,6 @@ pnpm run package:desktop:win:x64:unsigned
 
 `--check` 只做前置检查，不会生成安装包。`.desktop-build` 是隐藏目录，打包日志在 `apps/desktop/.desktop-build/packaging-runs/`。找不到产物时，先确认完整构建已退出，再查看最新一轮的 `result.json` 和 `events.jsonl`；缺少 `result.json` 不能视为成功。构建完成后仍应在目标设备上实际安装并启动一次。
 
-签名包的默认产物目录为对应目标下的 `artifacts/`。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装后的应用名仍为 `DeepSeek Harness`，安装包文件名仍沿用 `deepseek-harness`。
+签名包的默认产物目录为对应目标下的 `artifacts/`。安装包文件名以 `highyun-harness` 开头，例如 `highyun-harness-<版本>-mac-arm64-unsigned.dmg` 和 `highyun-harness-<版本>-win-x64-unsigned.exe`。如果有按旧文件名前缀查找安装包的脚本，请改用新前缀；之前生成的安装包不会自动改名。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装后的应用名仍为 `DeepSeek Harness`。
 
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)

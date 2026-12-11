@@ -9,6 +9,12 @@ const SUPPORTED_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])
 /** macOS bundle and executable name assigned by electron-builder. */
 export const MACOS_PRODUCT_NAME = 'HIGHYUN Harness'
 
+/** Filename prefix for new desktop installers and their update payloads. */
+export const DESKTOP_ARTIFACT_PREFIX = 'highyun-harness'
+
+/** Filename prefix used by existing desktop releases. */
+export const LEGACY_DESKTOP_ARTIFACT_PREFIX = 'deepseek-harness'
+
 /**
  * Resolve the fixed build target selected by a packaging environment.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
