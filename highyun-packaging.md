@@ -105,9 +105,9 @@ pnpm run package:desktop:mac:arm64:unsigned
 
 ## Windows
 
-本仓库的 Windows 安装包须在 Windows x64 机器或 runner 上构建。准备 Git、PowerShell 7、`tar`、Python、Visual C++ Build Tools、Windows SDK 和 .NET SDK。参考 [Windows 配置模板](apps/desktop/.env.windows.example) 创建 `apps/desktop/.env.windows`。
+本仓库的 Windows 安装包须在 Windows x64 机器或 runner 上构建。准备 Git、PowerShell 7、`tar`、Python、Visual C++ Build Tools、Windows SDK 和 .NET SDK。
 
-未签名构建也要填写 `DSH_DESKTOP_APP_ID` 和对应环境的强制更新策略，包括真实的 HTTPS 服务地址，例如测试环境的 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`。这是服务配置，不是代码签名证书。
+本地无签名构建和 `--check` 不需要创建 `apps/desktop/.env.windows`。未选择发布预设且该文件不存在时，脚本使用独立的本地 App ID 和不可解析的 `.invalid` 策略地址，仅用于本地打包验证。需要验证真实更新策略时，参考 [Windows 配置模板](apps/desktop/.env.windows.example) 创建该文件，填写 `DSH_DESKTOP_APP_ID` 和对应环境的 HTTPS 策略服务地址；已有配置仍会完整校验。
 
 ```powershell
 pnpm run package:desktop:win:x64:unsigned --check

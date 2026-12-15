@@ -23,6 +23,36 @@ async function withDirectory(action: (directory: string) => Promise<void>): Prom
 }
 
 describe('Desktop local packaging configuration', () => {
+  it('validates unsigned Windows local defaults without a dotenv or inherited release settings', async () => {
+    await withDirectory(async (directory) => {
+      const parent = { ...RELEASE, HTTPS_PROXY: 'http://proxy.example.com:8080', PACKAGE_WINDOWS_COMPRESSION_LEVEL: '7' }
+      const selected = loadDesktopPackageEnvironment('win32', parent, directory, { unsigned: true })
+      expect(selected).toMatchObject({
+        DSH_DESKTOP_APP_ID: 'com.highyun.harness.local',
+        DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.invalid',
+        HTTPS_PROXY: parent.HTTPS_PROXY,
+      })
+      expect(selected.DOWNLOAD_TEST_ORIGIN).toBeUndefined()
+      expect(resolveWindowsPackageSettings(selected).compressionLevel).toBe(7)
+      expect(() => validateDesktopPackageEnvironment(selected, WINDOWS, { unsigned: true })).not.toThrow()
+      expect(() => loadDesktopPackageEnvironment('win32', parent, directory)).toThrow(/cannot read/u)
+      expect(() => loadDesktopPackageEnvironment('win32', {
+        DSH_PACKAGING_PRESET: 'test', DSH_PACKAGING_CONFIG_DIR: directory,
+      }, directory, { unsigned: true })).toThrow(/cannot read/u)
+    })
+  })
+
+  it('reads existing unsigned Windows settings without masking invalid entries', async () => {
+    await withDirectory(async (directory) => {
+      const path = join(directory, '.env.windows')
+      const load = () => loadDesktopPackageEnvironment('win32', {}, directory, { unsigned: true })
+      await writeFile(path, 'DSH_DESKTOP_APP_ID=com.example.custom\n')
+      expect(load()).toEqual({ DSH_DESKTOP_APP_ID: 'com.example.custom' })
+      await writeFile(path, 'UNSUPPORTED_SETTING=1\n')
+      expect(load).toThrow(/unsupported setting/u)
+    })
+  })
+
   it('loads file-owned compression and defaults to fast Windows archive compression', async () => {
     expect(resolveWindowsPackageSettings({}).compressionLevel).toBe(3)
     await withDirectory(async (directory) => {
