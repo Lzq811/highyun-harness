@@ -1,11 +1,13 @@
 import type { AfterPackContext, BeforePackContext } from 'app-builder-lib'
+import type { DESKTOP_PRODUCT_NAME } from './scripts/desktop-build-paths.mjs'
 
 /** Electron-builder fields asserted by the Desktop release tests. */
 export interface DesktopElectronBuilderConfig {
   readonly appId: string
+  readonly productName: typeof DESKTOP_PRODUCT_NAME
   readonly copyright: string
   readonly artifactName: string
-  readonly protocols: readonly [{ readonly name: 'DeepSeek Harness'; readonly schemes: readonly ['dsh'] }]
+  readonly protocols: readonly [{ readonly name: typeof DESKTOP_PRODUCT_NAME; readonly schemes: readonly ['dsh'] }]
   readonly directories: {
     readonly output: string
   }
@@ -39,6 +41,7 @@ export interface DesktopElectronBuilderConfig {
     readonly writeUpdateInfo: boolean
   }
   readonly win: {
+    readonly executableName: 'DeepSeek Harness'
     readonly forceCodeSigning: boolean
     readonly signtoolOptions: {
       readonly publisherName: string | undefined
@@ -47,6 +50,7 @@ export interface DesktopElectronBuilderConfig {
     }
   }
   readonly nsis: {
+    readonly shortcutName: typeof DESKTOP_PRODUCT_NAME
     readonly uninstallDisplayName: '${productName}'
     readonly include: string
     readonly oneClick: false

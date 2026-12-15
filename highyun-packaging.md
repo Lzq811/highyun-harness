@@ -125,3 +125,33 @@ pnpm run package:desktop:win:x64:unsigned
 签名包的默认产物目录为对应目标下的 `artifacts/`。安装包文件名以 `highyun-harness` 开头，例如 `highyun-harness-<版本>-mac-arm64-unsigned.dmg` 和 `highyun-harness-<版本>-win-x64-unsigned.exe`。如果有按旧文件名前缀查找安装包的脚本，请改用新前缀；之前生成的安装包不会自动更新。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装和卸载向导、快捷方式和系统应用列表也显示 `HIGHYUN Harness`。新版卸载器为 `Uninstall HIGHYUN Harness.exe`；主程序仍保留内部 `DeepSeek Harness.exe` 文件名以兼容现有安装和 `dsh` 启动脚本。
 
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)
+
+## 代码推送指令
+
+在仓库根目录的 `master` 分支操作。代码只需提交一次；`origin` 从 GitHub 拉取，并配置了 GitHub 和阿里云 Codeup 两个推送地址。先确认 `git remote get-url --push --all origin` 列出两个地址，再使用 `git push origin master` 双推。
+
+```sh
+git status --short --branch
+git remote get-url --push --all origin
+git add -- path/to/changed-file
+git diff --cached
+git commit -m "fix: describe the change"
+git push origin master
+```
+
+将 `path/to/changed-file` 替换为实际要提交的文件路径，可以列出多个文件。提交前确认没有暂存 `.env`、证书或其他凭据。
+
+双推不是原子操作：一个仓库成功，不代表另一个也成功。用以下指令核对两个远程 `master` 的提交号是否都与本地 `master` 一致：
+
+```sh
+git rev-parse master
+git ls-remote https://github.com/Lzq811/highyun-harness.git refs/heads/master
+git ls-remote https://codeup.aliyun.com/68b9246194fa1f53c814dc9c/frontend/highyun-harness.git refs/heads/master
+```
+
+如果 `origin` 未配置双推，分别执行下面两条；如果只有一个仓库推送失败，解决网络或凭据问题后只补推失败的一端，不用重新提交。
+
+```sh
+git push https://github.com/Lzq811/highyun-harness.git master
+git push https://codeup.aliyun.com/68b9246194fa1f53c814dc9c/frontend/highyun-harness.git master
+```
