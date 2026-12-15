@@ -6,8 +6,11 @@ const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
 const SUPPORTED_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])
 
-/** macOS bundle and executable name assigned by electron-builder. */
-export const MACOS_PRODUCT_NAME = 'HIGHYUN Harness'
+/** Display name assigned by electron-builder. */
+export const DESKTOP_PRODUCT_NAME = 'HIGHYUN Harness'
+
+/** macOS also uses the display name for its bundle and executable filenames. */
+export const MACOS_PRODUCT_NAME = DESKTOP_PRODUCT_NAME
 
 /** Filename prefix for new desktop installers and their update payloads. */
 export const DESKTOP_ARTIFACT_PREFIX = 'highyun-harness'

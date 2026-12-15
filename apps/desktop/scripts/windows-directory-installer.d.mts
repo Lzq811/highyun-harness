@@ -1,5 +1,8 @@
 /** Types for the pinned NSIS directory installation adapter. */
 
+/** Use the product display name for the uninstaller filename. */
+export function directoryInstallerCommon(source: string): string
+
 /**
  * Replace payload installation while preserving registration and uninstall UI.
  * @param source Pinned electron-builder installSection.nsh contents.

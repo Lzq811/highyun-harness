@@ -3,11 +3,20 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { directoryInstallerExits, directoryInstallSection, directoryInstallUtil, directoryUninstaller } from '../scripts/windows-directory-installer.mjs'
+import { directoryInstallerCommon, directoryInstallerExits, directoryInstallSection, directoryInstallUtil, directoryUninstaller } from '../scripts/windows-directory-installer.mjs'
 
 const require = createRequire(import.meta.url)
 const section = readFileSync(join(dirname(require.resolve('app-builder-lib/package.json')),
   'templates/nsis/installSection.nsh'), 'utf8')
+
+it('brands the uninstaller without renaming the installed application executable', () => {
+  const source = readFileSync(join(dirname(require.resolve('app-builder-lib/package.json')), 'templates/nsis/common.nsh'), 'utf8')
+  const adapted = directoryInstallerCommon(source)
+  expect(adapted).toContain('Name "${PRODUCT_NAME}"')
+  expect(adapted).toContain('!define UNINSTALL_FILENAME "Uninstall ${PRODUCT_NAME}.exe"')
+  expect(adapted).toContain('!define APP_EXECUTABLE_FILENAME "${PRODUCT_FILENAME}.exe"')
+  expect(() => directoryInstallerCommon(adapted)).toThrow('template changed')
+})
 
 it('retains data without preserving obsolete registrations when uninstalling another directory', () => {
   const source = readFileSync(join(dirname(require.resolve('app-builder-lib/package.json')), 'templates/nsis/include/installUtil.nsh'), 'utf8')

@@ -122,6 +122,6 @@ pnpm run package:desktop:win:x64:unsigned
 
 `--check` 只做前置检查，不会生成安装包。`.desktop-build` 是隐藏目录，打包日志在 `apps/desktop/.desktop-build/packaging-runs/`。找不到产物时，先确认完整构建已退出，再查看最新一轮的 `result.json` 和 `events.jsonl`；缺少 `result.json` 不能视为成功。构建完成后仍应在目标设备上实际安装并启动一次。
 
-签名包的默认产物目录为对应目标下的 `artifacts/`。安装包文件名以 `highyun-harness` 开头，例如 `highyun-harness-<版本>-mac-arm64-unsigned.dmg` 和 `highyun-harness-<版本>-win-x64-unsigned.exe`。如果有按旧文件名前缀查找安装包的脚本，请改用新前缀；之前生成的安装包不会自动改名。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装后的应用名仍为 `DeepSeek Harness`。
+签名包的默认产物目录为对应目标下的 `artifacts/`。安装包文件名以 `highyun-harness` 开头，例如 `highyun-harness-<版本>-mac-arm64-unsigned.dmg` 和 `highyun-harness-<版本>-win-x64-unsigned.exe`。如果有按旧文件名前缀查找安装包的脚本，请改用新前缀；之前生成的安装包不会自动更新。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装和卸载向导、快捷方式和系统应用列表也显示 `HIGHYUN Harness`。新版卸载器为 `Uninstall HIGHYUN Harness.exe`；主程序仍保留内部 `DeepSeek Harness.exe` 文件名以兼容现有安装和 `dsh` 启动脚本。
 
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)

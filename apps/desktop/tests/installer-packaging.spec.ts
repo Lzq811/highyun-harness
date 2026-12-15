@@ -50,11 +50,14 @@ describe('installer preparation preserves application dependencies', () => {
         config: { value: config },
         metadata: { value: metadata },
       })
-      const appInfo = new AppInfo(metadataPackager, undefined)
+      const appInfo = new AppInfo(metadataPackager, undefined, platform === 'win32' ? config.win : config.mac)
       expect(appInfo.companyName).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
-      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} DeepSeek Harness`)
+      expect(appInfo.productName).toBe('HIGHYUN Harness')
+      expect(appInfo.copyright).toBe(`Copyright © ${new Date().getFullYear()} HIGHYUN Harness`)
       if (platform === 'win32') {
-        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('DeepSeek Harness')
+        expect(appInfo.productFilename).toBe('DeepSeek Harness')
+        expect(config.nsis.shortcutName).toBe('HIGHYUN Harness')
+        expect(expandMacro(config.nsis.uninstallDisplayName, null, appInfo, {}, false)).toBe('HIGHYUN Harness')
         expect(config.nsis.installerLanguages).toEqual(readInstallerLocales().map(locale => locale.id))
       }
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')

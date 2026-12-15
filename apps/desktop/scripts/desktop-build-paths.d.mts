@@ -1,6 +1,9 @@
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
-/** macOS bundle and executable name assigned by electron-builder. */
+/** Display name assigned by electron-builder. */
+export const DESKTOP_PRODUCT_NAME: 'HIGHYUN Harness'
+
+/** macOS also uses the display name for its bundle and executable filenames. */
 export const MACOS_PRODUCT_NAME: 'HIGHYUN Harness'
 
 /** Filename prefix for new desktop installers and their update payloads. */

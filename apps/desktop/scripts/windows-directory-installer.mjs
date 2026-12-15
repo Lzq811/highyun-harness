@@ -13,6 +13,17 @@ function replaceOnce(source, before, after) {
 }
 
 /**
+ * Name the uninstaller after the visible product while preserving the application executable name.
+ * @param {string} source - Pinned electron-builder common.nsh contents.
+ * @returns {string} Shared NSIS definitions for installation and uninstallation.
+ */
+export function directoryInstallerCommon(source) {
+  return replaceOnce(source.replaceAll('\r\n', '\n'),
+    '!define UNINSTALL_FILENAME "Uninstall ${PRODUCT_FILENAME}.exe"',
+    '!define UNINSTALL_FILENAME "Uninstall ${PRODUCT_NAME}.exe"')
+}
+
+/**
  * Preserve upstream registration and uninstall UI while replacing payload installation.
  * @param {string} source - Pinned electron-builder installSection.nsh contents.
  * @returns {string} Section with staging before shutdown and directory promotion before registration.
@@ -83,6 +94,9 @@ export function installWindowsDirectoryInstaller() {
     await copyFile(sourceTool, tool)
     await this.packager.signIf(tool)
     let adapted = replaceOnce(source, '!include "installSection.nsh"', `!include "${section}"`)
+    const common = join(directory, 'common.nsh')
+    await writeFile(common, directoryInstallerCommon(await readFile(join(templates, 'common.nsh'), 'utf8')))
+    adapted = replaceOnce(adapted, '!include "common.nsh"', `!include "${common}"`)
     for (const helper of ['allowOnlyOneInstallerInstance.nsh', 'installUtil.nsh']) {
       const path = join(directory, helper)
       const original = await readFile(join(templates, 'include', helper), 'utf8')
