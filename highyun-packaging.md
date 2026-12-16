@@ -8,6 +8,18 @@
 pnpm install --frozen-lockfile
 ```
 
+## 高云登录环境
+
+Web、macOS 与 Windows PC 共用 Host 请求配置。`pnpm run dev:web` 和 `pnpm run dev:desktop` 默认选 `dev`；常规 Web 启动和已打包桌面应用默认选 `prod`。构建参数 `--profile local` 不改变登录环境。
+
+| 环境变量 | 作用 | 默认值 |
+| --- | --- | --- |
+| `HIGHYUN_API_ENV` | 显式选 `dev` 或 `prod` | 由启动方式决定 |
+| `HIGHYUN_API_BASE_URL_DEV` | 开发环境 API 地址 | `http://192.168.1.127:25005` |
+| `HIGHYUN_API_BASE_URL_PROD` | 生产环境 API 地址 | `http://192.168.1.127:25005` |
+
+变量设在启动 Web Host 或桌面应用的进程环境中，修改后重启。Web 由部署机器连接登录服务，桌面由本机 Host 连接；三端都不会从浏览器直接请求上游。当前 HTTP 地址只用于受控内网联调，实际生产发布前应覆盖为 HTTPS 地址。
+
 ## Web
 
 完整构建会生成 Web 入口、动态客户端插件和 Host 所需产物。`DSH_GATE_CONCURRENCY=1` 限制构建步骤并发，适合希望降低本机资源占用时使用。
@@ -126,7 +138,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)
 
-## 代码推送指令
+## 双代码推送
 
 在仓库根目录的 `master` 分支操作。代码只需提交一次；`origin` 从 GitHub 拉取，并配置了 GitHub 和阿里云 Codeup 两个推送地址。先确认 `git remote get-url --push --all origin` 列出两个地址，再使用 `git push origin master` 双推。
 

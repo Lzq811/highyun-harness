@@ -124,6 +124,7 @@
     {
       "path": "../../account/deepseek-account"
     },
+    { "path": "../../account/highyun-account" },
     {
       "path": "../../web/web"
     }

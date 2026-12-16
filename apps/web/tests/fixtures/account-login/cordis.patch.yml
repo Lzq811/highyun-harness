@@ -6,7 +6,7 @@
     platformOrigin: "{{origin}}"
     harnessOrigin: "{{origin}}"
     allowLoopbackHttp: true
-# The scenario signs in from the account menu after initial setup.
+# Keep the desktop-only progress state out of the Web model login scenario.
 - id: ui-settings-account
   config:
     step: done

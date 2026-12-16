@@ -37,6 +37,7 @@ let nextFrame: number
 let originalTitle: string
 let foldedLandscape: SnapshotStore<boolean>
 let sidebarOccupied: SnapshotStore<boolean>
+let pageOccupied: SnapshotStore<boolean>
 const restoreProperties: (() => void)[] = []
 
 function replaceProperty<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): void {
@@ -101,6 +102,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       usePanelInfo={usePanelInfo}
       useFoldedLandscape={bindSnapshotSelector(foldedLandscape)}
       useSidebarOccupied={bindSnapshotSelector(sidebarOccupied)}
+      usePageOccupied={bindSnapshotSelector(pageOccupied)}
       useSessionStatus={useSessionStatus}
       useSessionRetainInfo={() => undefined}
       useContextMenu={contextMenuHook()} useResource={useResource}
@@ -161,6 +163,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   foldedLandscape = createSnapshotStore(false)
   sidebarOccupied = createSnapshotStore(true)
+  pageOccupied = createSnapshotStore(false)
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrame++
@@ -259,6 +262,19 @@ describe('AppFrame', () => {
     expect(getByTestId('rightbar-content')).toBeTruthy()
     expect(getByTestId('shell.bottom-content').parentElement?.hasAttribute('data-shell-bottom')).toBe(true)
     expect(tracks(frame)).toEqual([280, 0])
+  })
+
+  it('shows a full-frame page without remounting the active workspace', () => {
+    const { frame, getByTestId, queryByTestId } = mountFrame()
+    const conversation = getByTestId('main-content')
+    expect(queryByTestId('shell.page-content')).toBeNull()
+    act(() => { pageOccupied.set(true) })
+    expect(frame.hasAttribute('data-page-open')).toBe(true)
+    expect(getByTestId('shell.page-content').closest('[data-shell-page]')?.parentElement).toBe(frame)
+    act(() => { pageOccupied.set(false) })
+    expect(frame.hasAttribute('data-page-open')).toBe(false)
+    expect(queryByTestId('shell.page-content')).toBeNull()
+    expect(getByTestId('main-content')).toBe(conversation)
   })
 
   it('renders both occupants before workspace baselines settle', () => {

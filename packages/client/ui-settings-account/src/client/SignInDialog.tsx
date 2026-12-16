@@ -1,11 +1,24 @@
 /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
 import { useCallback, useEffect, useState } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { AccountSnapshot } from './AccountSection.tsx'
+import type { AccountSectionInjected, AccountSnapshot } from './AccountSection.tsx'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { AccountKey } from './locales.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import css from './SignInDialog.module.css'
+
+/** DeepSeek authorization is only opened by model-specific actions. */
+export function DeepSeekModelSignIn({ useAccount, useTheme, start, cancel, showLogin, openModelKey, t }:
+PropsRuntime<'shell.overlay'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected & { openModelKey: () => void }>) {
+  const account = useAccount(state => state)
+  const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
+  const close = useCallback(() => { showLogin(false) }, [showLogin])
+  const useApiKey = useCallback(() => { showLogin(false); openModelKey() }, [openModelKey, showLogin])
+  return account.loginVisible && !account.onboarding
+    ? <SignInDialog account={account} colorScheme={colorScheme} start={start} cancel={cancel} t={t} close={close} useApiKey={useApiKey} />
+    : null
+}
 
 /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
 export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, t }: {

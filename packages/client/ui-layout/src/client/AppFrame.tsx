@@ -30,13 +30,14 @@ export interface AppFrameInjected {
     foldedLandscape: HostObservable<boolean>
     /** Whether a plugin occupies the `sidebar` slot; an unoccupied frame reserves no sidebar column. */
     sidebarOccupied: HostObservable<boolean>
+    pageOccupied: HostObservable<boolean>
   }
 }
 
 /** Full composed props: runtime, child slots, store, locale, and injected posture. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.page' | 'shell.overlay' | 'shell.leading'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & InjectFace<AppFrameInjected>
@@ -145,6 +146,7 @@ export function AppFrame({
   usePanelInfo,
   useFoldedLandscape,
   useSidebarOccupied,
+  usePageOccupied,
   actions,
   renderSlot,
   t,
@@ -154,6 +156,7 @@ export function AppFrame({
   const viewport = layoutInfo.viewportWidth
   const foldedLandscape = useFoldedLandscape(matches => matches)
   const sidebarOccupied = useSidebarOccupied(occupied => occupied)
+  const pageOccupied = usePageOccupied(occupied => occupied)
 
   // Track the frame's own box (not the window): rAF-throttled ResizeObserver.
   useLayoutEffect(() => {
@@ -315,6 +318,7 @@ export function AppFrame({
           `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-page-open={pageOccupied || undefined}
       data-sidebar-drawer={drawer || undefined}
       data-sidebar-instant={drawer && sidebarCollapsed && sidebarTransition.instant || undefined}
       data-rightbar-collapsed={cols.rightbar === 0 || undefined}
@@ -357,6 +361,7 @@ export function AppFrame({
       {layoutInfo.rightbarShown && !layoutInfo.rightbarFullscreen && normal.rightbar > 0 && (
         <DragHandle side="rightbar" left={viewport - normal.rightbar} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd} />
       )}
+      {pageOccupied && <div className={css.page} data-shell-page>{renderSlot('shell.page', {})}</div>}
     </div>
   )
 }

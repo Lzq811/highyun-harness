@@ -26,6 +26,8 @@
     {
       "path": "../../packages/account/deepseek-account"
     },
+    { "path": "../../packages/account/highyun-account" },
+    { "path": "../../packages/client/ui-settings-account" },
     {
       "path": "../../packages/api/gateway/tsconfig.host.json"
     },

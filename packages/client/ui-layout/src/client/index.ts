@@ -94,6 +94,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * Session binding and remains mounted across main-panel navigation.
      */
     'shell.bottom': { kind: 'single'; scope: 'root' }
+    /** An independent page that replaces the workspace for as long as it is registered. */
+    'shell.page': { kind: 'single'; scope: 'root' }
     /**
      * Frame-wide floating layer, above every column and outside their scroll
      * containers. Deliberately generic and unowned by any feature: a badge, a
@@ -194,6 +196,10 @@ export function apply(ctx: ClientContext): void {
       getSnapshot: () => ctx.slots.entries('sidebar').length > 0,
       subscribe: listener => ctx.slots.subscribe('sidebar', listener),
     }
+    const pageOccupied: HostObservable<boolean> = {
+      getSnapshot: () => ctx.slots.entries('shell.page').length > 0,
+      subscribe: listener => ctx.slots.subscribe('shell.page', listener),
+    }
     const layout = new LayoutController(instance.actions, id =>
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
@@ -206,11 +212,12 @@ export function apply(ctx: ClientContext): void {
         'main': { kind: 'keyed', scope: 'root' },
         'rightbar': { kind: 'single', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
+        'shell.page': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       },
       store,
-      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),
+      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied, pageOccupied } }),
     }, AppFrame)
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],

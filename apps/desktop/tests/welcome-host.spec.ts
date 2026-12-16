@@ -16,7 +16,9 @@ function transport(preference?: string) {
       payload: { args: { ref: string; value: string; refs: string[] } }
     }
     let value: unknown
-    if (method === 'account/getState') value = { links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }
+    if (method === 'highyunAccount/getState') value = { status: 'signed-out' }
+    else if (method === 'highyunAccount/login') value = { status: 'select-org', challenge: 'mock-challenge', orgs: [] }
+    else if (method === 'highyunAccount/selectOrg') value = { status: 'signed-in' }
     else if (method === 'settings/describe') value = { namespaces }
     else if (method === 'llm/listConfigurableProviders') value = [{ settingsNs: 'llm-pi-ai', settingsPath: ['profiles', 'example'] }]
     else if (method === 'productAnalytics/enabled') value = true
@@ -32,6 +34,19 @@ const url = 'http://127.0.0.1:19387/'
 const cookie = 'dsh-auth-fixture=signed'
 
 describe('desktop welcome Web operations', () => {
+  it('uses only the private Host RPC for both HighYun login steps', async () => {
+    const host = transport()
+    const { highyun } = connectDesktopWelcome(url, cookie, host.send)
+    await expect(highyun.login('13900139000', ' test input ')).resolves.toMatchObject({ status: 'select-org' })
+    await expect(highyun.selectOrg('mock-challenge', 'organization')).resolves.toEqual({ status: 'signed-in' })
+    expect(host.send.mock.calls.map(([input, init]) => [
+      new URL(input).pathname, JSON.parse(init?.body as string).payload.args, new Headers(init?.headers).get('cookie'),
+    ])).toEqual([
+      ['/api/highyunAccount/login', { mobile: '13900139000', password: ' test input ' }, cookie],
+      ['/api/highyunAccount/selectOrg', { challenge: 'mock-challenge', orgId: 'organization' }, cookie],
+    ])
+  })
+
   it.each(['light', 'dark', 'system'] as const)('reads the live %s theme in the existing settings request', async (preference) => {
     const host = transport()
     host.namespaces.push({ ns: 'ui-theme', value: { preference } })

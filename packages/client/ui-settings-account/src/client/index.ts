@@ -19,10 +19,13 @@ import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { BrowserLogin } from './browser-login.ts'
 import { AccountOnboarding } from './AccountOnboarding.tsx'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from './AccountPlatformHost.tsx'
-import { AccountMenu } from './AccountMenu.tsx'
+import { HighyunAccountMenu, HighyunAccountSection, HighyunLoginPage, type HighyunAccountInjected } from './HighyunAccount.tsx'
+import { highyunCopy } from './HighyunLoginForm.tsx'
+import { DeepSeekModelSignIn } from './SignInDialog.tsx'
+import type { HighyunAccountState } from '@deepseek-ai/dsh-highyun-account/types'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
-import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
+import type { AccountSnapshot, AccountSectionInjected } from './AccountSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQuotaNotice.tsx'
@@ -54,13 +57,13 @@ declare module '@deepseek-ai/cordis' {
 
 /** Services required by account settings; `uiResponsive` owns the desktop introduction's `useMediaQuery` prop. */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.account', 'remote.models', 'theme', 'configForms', 'remoteAccess', 'uiResponsive',
+  'slots', 'locale', 'remote', 'remote.account', 'remote.highyunAccount', 'remote.models',
+  'theme', 'configForms', 'remoteAccess', 'uiResponsive',
 ]
 /** Register account UI in Desktop and plain Web clients. @param ctx - client plugin context. */
 export function apply(ctx: Context): void {
   const desktop = 'dshDesktop' in globalThis
   ctx.effect(() => ctx.locale.register('settings.account', { en, zh, ja, es, fr, de, ru, pt }), 'account: dictionaries')
-  const t = ctx.locale.bind('settings.account')
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
   let snapshot: AccountSnapshot = {
@@ -68,6 +71,7 @@ export function apply(ctx: Context): void {
   }
   // Desktop main opens the authorization page natively; Web requests a separate popup.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
+  let openModelKey: (() => void) | undefined
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
   const listeners = new Set<() => void>()
   const publish = (value: AccountSnapshot) => { snapshot = value; for (const listener of listeners) listener() }
@@ -320,9 +324,81 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
-  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
-  }, AccountMenu)))
+  ctx.remoteAccess.whenAccess('highyunAccount/watch', function* () {
+    let state: HighyunAccountState = { status: 'signed-out' }
+    let active = true
+    const subscribers = new Set<() => void>()
+    const set = (next: HighyunAccountState): void => {
+      if (state.status === 'signed-out' && next.status === 'signed-out' && state.expired === next.expired) return
+      state = next
+      for (const notify of subscribers) notify()
+    }
+    const api = ctx.remote.highyunAccount
+    const unwrap = <T>(result: { ok: true; value: T } | { ok: false }): T => {
+      if (!result.ok) throw new Error('HighYun account request failed')
+      return result.value
+    }
+    const stream = ctx.remote.$stream<HighyunAccountState>({
+      name: 'highyunAccount', open: signal => api.watch(signal), ended: () => new Error('HighYun account stream ended'),
+    })
+    let disposeLoginPage: (() => void) | undefined
+    const closeLoginPage = (): void => {
+      const dispose = disposeLoginPage
+      disposeLoginPage = undefined
+      dispose?.()
+    }
+    const highyun: HighyunAccountInjected = {
+      subscribe: listener => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
+      getState: () => state,
+      language: () => ctx.locale.getSnapshot().active,
+      contactUs: operations.contactUs,
+      openLogin: () => {
+        if (!active || state.status === 'signed-in' || disposeLoginPage !== undefined) return
+        disposeLoginPage = ctx.slots.inject('shell.page', () => ctx.slots.register({
+          name: 'shell.page', locale: 'settings.account',
+          inject: () => ({ loginActions: highyun.loginActions, language: highyun.language, close: closeLoginPage }),
+        }, HighyunLoginPage))
+      },
+      bindModelKey: open => {
+        openModelKey = open
+        return () => { if (openModelKey === open) openModelKey = undefined }
+      },
+      loginActions: {
+        login: async (mobile, password) => {
+          const reply = unwrap(await api.login(mobile, password))
+          if (reply.status === 'signed-in' && active) set(unwrap(await api.getState()))
+          return reply
+        },
+        selectOrg: async (challenge, orgId) => {
+          const reply = unwrap(await api.selectOrg(challenge, orgId))
+          if (reply.status === 'signed-in' && active) set(unwrap(await api.getState()))
+          return reply
+        },
+        cancel: async challenge => unwrap(await api.cancel(challenge)),
+      },
+      signOut: async () => { set(unwrap(await api.signOut())) },
+    }
+    yield () => {
+      active = false
+      closeLoginPage()
+      set({ status: 'signed-out' })
+      subscribers.clear()
+      return stream.dispose()
+    }
+    void (async () => {
+      for await (const frame of stream) {
+        if (!active) return
+        set(frame.value)
+        frame.accept()
+      }
+    })().catch(() => undefined)
+    yield ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+      name: 'settings.launcher', locale: 'settings.account', inject: () => highyun,
+    }, HighyunAccountMenu))
+    yield ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'account', order: -10, label: () => highyunCopy(highyun.language()).name, inject: () => highyun,
+    }, HighyunAccountSection))
+  })
   ctx.remoteAccess.whenAccess('account/watch', () => {
     const withdraw = ctx.reflect.provide('accountSignIn', { open: () => { void operations.start().catch((_shownInDialog: unknown) => {
       // start() already published loginFailed, which the sign-in dialog renders for this attempt.
@@ -333,21 +409,8 @@ export function apply(ctx: Context): void {
     name: 'settings.notice', inject: () => operations,
     children: { 'settings.launcher.notifications': { kind: 'single', scope: 'root' } },
   }, AccountNotices)))
-  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => {
-    let unregister: (() => void) | undefined
-    const update = () => {
-      if (snapshot.view?.status === 'credential-stored') {
-        unregister ??= ctx.slots.register({
-          name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
-          locale: 'settings.account', inject: () => operations,
-        }, AccountSection)
-      } else {
-        unregister?.()
-        unregister = undefined
-      }
-    }
-    listeners.add(update)
-    update()
-    return () => { listeners.delete(update); unregister?.() }
-  }))
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'deepseek-model-sign-in', locale: 'settings.account',
+    inject: () => ({ ...operations, openModelKey: () => { openModelKey?.() } }),
+  }, DeepSeekModelSignIn)))
 }

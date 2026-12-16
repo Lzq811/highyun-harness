@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url'
 import {
   app,
   BrowserWindow,
-  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -50,7 +49,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
+import { needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
@@ -548,7 +547,11 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
-      environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+      environment: {
+        ...hostEnvironment,
+        HIGHYUN_API_ENV: hostEnvironment.HIGHYUN_API_ENV ?? (app.isPackaged ? 'prod' : 'dev'),
+        DSH_CLIENT_VERSION: desktopClientVersion(),
+      },
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
@@ -582,7 +585,6 @@ async function main(): Promise<void> {
         const accountBackend = welcomeBackend.account
         stopAccount = accountBackend.watch((state) => {
           if (quitting) return
-          if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
           if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
             openedAttempt = attempt.id
@@ -592,36 +594,30 @@ async function main(): Promise<void> {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }
-          if (state.status === 'credential-stored' && attempt?.phase === 'succeeded' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
-          if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
+        }, () => {
+          // The stream reconnects; a transport failure does not change account state.
+        }, () => {
+          // DeepSeek model account expiry does not affect HighYun workspace entry.
+        }, (enabled) => { analyticsEnabled = enabled }, (state) => {
+          if (quitting) return
+          if (state.status === 'signed-in' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
+          const status = state.status === 'signed-out' && state.expired ? 'expired' : state.status
+          if (state.status === 'signed-out' && previousAccountStatus !== status
+            && (previousAccountStatus === 'signed-in' || state.expired)) {
             void readWelcomeState().then(async (value) => {
               if (needsWelcome(value) && !quitting) {
+                if (state.expired) pendingWelcomeNotice = 'session-expired'
                 if (enteredWorkspace) {
                   enteredWorkspace = false
                   refreshApplicationMenu()
                 }
                 await showWelcome()
-                if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
               }
               return undefined
             }).catch(() => undefined)
           }
-          previousAccountStatus = state.status
-        }, () => {
-          // The stream reconnects; a transport failure does not change account state.
-        }, () => {
-          void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || quitting) return
-            pendingWelcomeNotice = 'session-expired'
-            if (enteredWorkspace) {
-              enteredWorkspace = false
-              refreshApplicationMenu()
-            }
-            await showWelcome()
-            const state = await accountBackend.state()
-            if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          }).catch(() => undefined)
-        }, (enabled) => { analyticsEnabled = enabled })
+          previousAccountStatus = status
+        })
       },
       stop: async () => {
         analyticsEnabled = false
@@ -1509,20 +1505,16 @@ async function main(): Promise<void> {
           pendingWelcomeNotice = undefined
           return Promise.resolve(notice)
         },
-        startSignIn: async () => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.start(desktopClientMetadata(locale.id))
-        },
-        cancelSignIn: async (id) => {
-          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.cancel(id)
-        },
-        copySignInLink: async (id) => {
-          const state = await welcomeBackend?.account.state()
-          if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
-            throw new Error('desktop welcome: login link is unavailable')
-          }
-          await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
+        highyun: {
+          login: async (mobile, password) => {
+            if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+            return welcomeBackend.highyun.login(mobile, password)
+          },
+          selectOrg: async (challenge, orgId) => {
+            if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+            return welcomeBackend.highyun.selectOrg(challenge, orgId)
+          },
+          cancel: async challenge => welcomeBackend?.highyun.cancel(challenge),
         },
         saveApiKey: async (apiKey) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
@@ -1535,10 +1527,7 @@ async function main(): Promise<void> {
       })
       const window = welcomeWindow
       window.once('closed', () => {
-        void welcomeBackend?.account.state().then((state) => {
-          if (state.attempt !== null && !enteredWorkspace) return welcomeBackend?.account.cancel(state.attempt.id)
-          return undefined
-        }).catch(() => undefined)
+        if (!enteredWorkspace) void welcomeBackend?.highyun.cancel('').catch(() => undefined)
       })
       window.once('closed', () => {
         if (welcomeWindow === window) welcomeWindow = undefined

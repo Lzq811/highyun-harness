@@ -4,6 +4,7 @@ import type { SyntheticEvent } from 'react'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import { HighyunLoginForm, highyunCopy } from '@deepseek-ai/dsh-client-ui-settings-account/src/client/HighyunLoginForm.tsx'
 import type { WelcomeApi } from '../welcome-api.ts'
 
 type Page = 'entry' | 'key' | 'account'
@@ -132,8 +133,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     attemptRef.current = null
     const current = ++revision.current
     try {
-      const state = await api.startSignIn()
-      if (mounted.current && revision.current === current) showAccount(state)
+      const state = await api.startSignIn?.()
+      if (state !== undefined && mounted.current && revision.current === current) showAccount(state)
     } catch {
       if (mounted.current && revision.current === current) setStarting(false)
     }
@@ -144,7 +145,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     const current = ++revision.current
     let state: AccountView | undefined
     try {
-      state = await api.cancelSignIn(attemptRef.current.id)
+      state = await api.cancelSignIn?.(attemptRef.current.id)
     } catch (_cancelFailed) {
       // The current attempt remains visible so cancellation can be retried.
     } finally {
@@ -157,7 +158,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     if (current?.phase !== 'waiting-browser' || (copyState === 'busy' || copyState === 'copied')) return
     setCopyFeedback({ status: 'busy' })
     try {
-      await api.copySignInLink(current.id)
+      await api.copySignInLink?.(current.id)
       if (mounted.current && attemptRef.current === current) setCopyFeedback({ status: 'copied' })
     } catch {
       if (mounted.current && attemptRef.current === current) setCopyFeedback({ status: 'failed' })
@@ -172,12 +173,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       : phase === 'failed' ? m.welcomeAuthFailed : m.welcomeAuthExchanging
   const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : 'auth-status'
   const dismissExpiry = useCallback((): void => { setExpiryNotice(false) }, [])
+  const brand = <img className="brand" src="assets/high-yun-harness-logo.svg" alt={m.welcomeBrand} width="4790" height="418" />
 
   return <>
     {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={dismissExpiry} />}
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome" aria-labelledby={heading}>
-      <img className="brand" src="assets/high-yun-harness-logo.svg" alt={m.welcomeBrand} width="4790" height="418" />
+      {api.highyun !== undefined && page === 'account'
+        ? <h1 id="auth-status" className="auth-brand" aria-label={highyunCopy(api.id).title}>{brand}</h1>
+        : brand}
       <div id="tagline" className="tagline" hidden={page !== 'entry'}>
         <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>
         <p id="welcome-description">{m.welcomeDescription}</p>
@@ -192,7 +196,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
         </div>
       </form>
-      <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
+      {api.highyun !== undefined && page === 'account' && <section id="auth-page" className="highyun-welcome-login">
+        <HighyunLoginForm actions={api.highyun} locale={api.id}
+          onSuccess={() => {}} onBack={() => { navigate('entry') }} />
+      </section>}
+      {api.highyun === undefined && <><section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
         hidden={page !== 'account'} aria-live="polite">
         <h1 id="auth-status">{title}</h1>
         <p id="auth-description" hidden={!waiting && phase !== 'expired'}>{waiting ? m.welcomeAuthWaitingDescription : m.welcomeAuthExpiredDescription}</p>
@@ -209,9 +217,13 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         <button id="auth-cancel" className="secondary" type="button" hidden={failed}
           disabled={cancelling || phase === 'committing' || phase === 'succeeded' || (phase === 'initializing' && !attempt?.id)}
           onClick={() => { void cancel() }}>{m.welcomeAuthCancel}</button>
-      </div>
+      </div></>}
       <div id="entry-actions" className="actions" hidden={page !== 'entry'}>
-        <button id="sign-in" className="primary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void start() }}>{m.welcomeSignIn}</button>
+        <button id="sign-in" className="primary" type="button" onClick={() => {
+          void api.analytics?.('auth_page_click', { button_name: 'sign_in' })
+          if (api.highyun === undefined) void start()
+          else navigate('account')
+        }}>{m.welcomeSignIn}</button>
         <button ref={keyButton} id="api-key" className="secondary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
       </div>
       <div id="key-actions" className="actions" hidden={page !== 'key'}>

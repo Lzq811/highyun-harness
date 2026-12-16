@@ -23,7 +23,9 @@ import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 
 const it = createClientTest({ roster: webApp })
-const withoutAccountAccess = createClientTest({ roster: webApp }, { access: action => action !== 'account/watch' })
+const withoutAccountAccess = createClientTest({ roster: webApp }, {
+  access: action => action !== 'account/watch' && action !== 'highyunAccount/watch',
+})
 const SELF = '@deepseek-ai/dsh-client-ui-settings-account'
 const view: AccountView = {
   status: 'signed-out', attempt: null,
@@ -32,7 +34,7 @@ const view: AccountView = {
 const stored: AccountView = { ...view, status: 'credential-stored' }
 const profile: AccountDetails['profile'] = { status: 'ready', value: { id: 'account-user' as AccountUserId, name: 'User', contact: null } }
 function operations(c: TestClient): AccountSectionInjected {
-  const injected: object = c.ctx.slots.entries('settings.launcher')[0]!.inject!()
+  const injected: object = c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()
   return injected as AccountSectionInjected
 }
 /** The account take-over registered into the Chat-owned frame-wide quota notice chain. */
@@ -60,6 +62,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   for (const reload of [false, true]) {
     if (reload) await c.reload(SELF)
     await c.mock.streams.opened('account/watch', reload ? 2 : 1)
+    await c.mock.streams.opened('highyunAccount/watch', reload ? 2 : 1)
     expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(1)
     expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
     expect(quotaNoticeEntry(c)).toBeDefined()
@@ -72,6 +75,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
 withoutAccountAccess('opens no account stream and registers no account surface while the current Peer may not watch the account', async ({ start }) => {
   const c = await start()
   expect(c.mock.streams.end('account/watch')).toBe(0)
+  expect(c.mock.streams.end('highyunAccount/watch')).toBe(0)
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
   expect(quotaNoticeEntry(c)).toBeUndefined()
   expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(0)
@@ -111,7 +115,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
-  expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
+  expect(c.ctx.slots.entries('settings.notice')[0]!.inject!()).toBe(actions)
   // The account UI reads the theme through the global `useTheme` standard prop, not an injected source.
   expect(actions.hooks).not.toHaveProperty('theme')
   await actions.refreshAccount()
@@ -133,7 +137,8 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(actions)
+  expect(entry.inject!()).toBe(c.ctx.slots.entries('settings.launcher')[0]!.inject!())
+  expect(entry.inject!()).not.toBe(actions)
   expect(resolveSlotLabel(entry.options.label)).toBe('Account')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
@@ -540,7 +545,9 @@ it('ignores a terminal stream error when plugin disposal already owns teardown',
   const original = c.ctx.remote.$stream.bind(c.ctx.remote)
   const spy = vi.spyOn(c.ctx.remote, '$stream').mockImplementation((options) => {
     const stream = original(options)
-    stream.signal.addEventListener('abort', () => { disposal = c.unload(SELF) }, { once: true })
+    if (options.name === 'account') {
+      stream.signal.addEventListener('abort', () => { disposal = c.unload(SELF) }, { once: true })
+    }
     return stream
   })
   await c.reload(SELF)

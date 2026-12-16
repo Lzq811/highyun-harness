@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { HighyunLoginResult } from '@deepseek-ai/dsh-highyun-account/types'
 import { Welcome } from '../src/client/WelcomePage.tsx'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
@@ -48,6 +49,39 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
 }
 
 describe('desktop welcome presentation', () => {
+  it('uses the in-window HighYun form and confirms the selected organization', async () => {
+    const login = vi.fn(async (_mobile: string, _password: string): Promise<HighyunLoginResult> => ({
+      status: 'select-org', challenge: 'mock-challenge',
+      orgs: [{ org_id: 'a', org_name: 'Organization A', name: 'Test account' }],
+    }))
+    const selectOrg = vi.fn(async (_challenge: string, _orgId: string): Promise<HighyunLoginResult> => ({ status: 'signed-in' }))
+    const legacy = vi.fn()
+    render(<Welcome api={{
+      ...resolveDesktopLocale('en'), highyun: { login, selectOrg, cancel: async () => true },
+      startSignIn: legacy, analyticsEnabled: async () => false, takeNotice: async () => undefined,
+      onAccountState: () => () => {}, saveApiKey: async () => ({ ok: true }), skip: async () => {},
+    }} />)
+    fireEvent.click(document.querySelector('#sign-in')!)
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '123' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/ }))
+    expect(screen.getByRole('alert').textContent).toBe('Enter a valid 11-digit mobile number.')
+    expect(login).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '13900139000' } })
+    const password = screen.getByLabelText('Password', { exact: true })
+    fireEvent.change(password, { target: { value: ' original input ' } })
+    expect(screen.queryByRole('button', { name: 'Show password' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(password.getAttribute('type')).toBe('text')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password.getAttribute('type')).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/ }))
+    fireEvent.change(await screen.findByLabelText('Organization'), { target: { value: 'a' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm organization' }))
+    await waitFor(() => { expect(selectOrg).toHaveBeenCalledExactlyOnceWith('mock-challenge', 'a') })
+    expect(login).toHaveBeenCalledExactlyOnceWith('13900139000', ' original input ')
+    expect(legacy).not.toHaveBeenCalled()
+  })
+
   it.each(['zh-CN', 'en'])('renders the %s entry and API-key step', async (language) => {
     const view = mount(language)
     expect(view.document.documentElement.lang).toBe(language)

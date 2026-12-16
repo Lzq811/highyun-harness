@@ -2,6 +2,7 @@ import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/typ
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 
 import { randomUUID } from 'node:crypto'
+import type { HighyunAccountState, HighyunLoginResult } from '@deepseek-ai/dsh-highyun-account/types'
 import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
 
 /** Metadata needed before the native entry or workspace becomes visible. */
@@ -19,6 +20,12 @@ export interface DesktopWelcomeBackend {
   /** @returns the current Host policy; every read observes live configuration. */
   analyticsEnabled(): Promise<boolean>
   readonly account: DesktopAccountBackend
+  readonly highyun: {
+    getState(): Promise<HighyunAccountState>
+    login(mobile: string, password: string): Promise<HighyunLoginResult>
+    selectOrg(challenge: string, orgId: string): Promise<HighyunLoginResult>
+    cancel(challenge: string): Promise<boolean>
+  }
   /** @param event - desktop-owned fields. @returns after local Host intake. */
   report(event: ProductEvent): Promise<void>
   /** @returns Configured-key presence and the shared language and theme preferences, without credential values. */
@@ -69,6 +76,14 @@ export function connectDesktopWelcome(
     return envelope.result.value
   }
   const account = desktopAccountBackend(origin, invoke, cookie)
+  const highyunCall = <T>(method: string, args: Record<string, unknown> = {}): Promise<T> =>
+    invoke({ namespace: 'highyunAccount', method, args }) as Promise<T>
+  const highyun: DesktopWelcomeBackend['highyun'] = {
+    getState: () => highyunCall('getState'),
+    login: (mobile, password) => highyunCall('login', { mobile, password }),
+    selectOrg: (challenge, orgId) => highyunCall('selectOrg', { challenge, orgId }),
+    cancel: challenge => highyunCall('cancel', { challenge }),
+  }
   const settingsAndReference = async () => {
     const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
     if (!record(settings) || !Array.isArray(settings.namespaces)) throw new Error('desktop welcome: missing settings namespaces')
@@ -122,7 +137,7 @@ export function connectDesktopWelcome(
     }
     if (ref !== undefined && !record(states[ref])) throw new Error('desktop welcome: missing credential metadata')
     return {
-      loggedIn: (await account.state()).status === 'credential-stored',
+      loggedIn: (await highyun.getState()).status === 'signed-in',
       hasApiKey: Object.values(states).some(value => record(value) && value.configured === true),
       writable: ref !== undefined && record(states[ref]) && states[ref].writable === true,
       localePreference: localePreference(namespaces),
@@ -131,6 +146,7 @@ export function connectDesktopWelcome(
   }
   return {
     account,
+    highyun,
     read,
     async analyticsEnabled() {
       const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))

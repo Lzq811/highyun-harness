@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@deepseek-ai/dsh-api-gateway/stream-protocol'
 import type { AccountClientMetadata, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { HighyunAccountState } from '@deepseek-ai/dsh-highyun-account/types'
 
 /** Authenticated unary caller shared with native onboarding. */
 export type AccountInvoke = (request: { namespace: string; method: string; args: Record<string, unknown> }) => Promise<unknown>
@@ -72,7 +73,7 @@ export interface DesktopAccountBackend {
    */
   watch(
     listener: (state: AccountView) => void, failed: () => void, expired: () => void,
-    onAnalyticsEnabledChanged?: (enabled: boolean) => void,
+    onAnalyticsEnabledChanged?: (enabled: boolean) => void, onHighyunState?: (state: HighyunAccountState) => void,
   ): () => void
 }
 
@@ -90,7 +91,7 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
     state: () => call('getState'),
     start: client => call('startSignIn', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop' }),
     cancel: attemptId => call('cancelSignIn', { attemptId }), signOut: client => call('signOut', { client }),
-    watch(listener, failed, expired, onAnalyticsEnabledChanged) {
+    watch(listener, failed, expired, onAnalyticsEnabledChanged, onHighyunState) {
       let closed = false
       let socket: WebSocket | undefined
       let retry: ReturnType<typeof setTimeout> | undefined
@@ -98,11 +99,13 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
         const streamId = randomUUID()
         const expiryStreamId = randomUUID()
         const analyticsPolicyStreamId = randomUUID()
+        const highyunStreamId = randomUUID()
         const url = new URL(REMOTE_STREAM_MUX_PATH, origin)
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
         socket = new WebSocket(url, { headers: { cookie, origin }, maxPayload: 65_536 })
         socket.on('open', () => {
           if (onAnalyticsEnabledChanged !== undefined) socket?.send(JSON.stringify({ type: 'open', streamId: analyticsPolicyStreamId, endpoint: 'productAnalytics/watchPolicy', payload: { args: {} } }))
+          if (onHighyunState !== undefined) socket?.send(JSON.stringify({ type: 'open', streamId: highyunStreamId, endpoint: 'highyunAccount/watch', payload: { args: {} } }))
           socket?.send(JSON.stringify({ type: 'open', streamId: expiryStreamId, endpoint: 'account/watchExpiry', payload: { args: {} } }))
           socket?.send(JSON.stringify({ type: 'open', streamId, endpoint: 'account/watch', payload: { args: {} } }))
         })
@@ -113,6 +116,12 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
             if (frame.streamId === analyticsPolicyStreamId) {
               if (frame.type === 'item' && typeof frame.value === 'boolean') onAnalyticsEnabledChanged?.(frame.value)
               else onAnalyticsEnabledChanged?.(false)
+              return
+            }
+            if (frame.streamId === highyunStreamId) {
+              if (frame.type === 'item' && typeof frame.value === 'object' && frame.value !== null && 'status' in frame.value
+                && (frame.value.status === 'signed-in' || frame.value.status === 'signed-out')) onHighyunState?.(frame.value as HighyunAccountState)
+              else socket?.close()
               return
             }
             if (frame.streamId === expiryStreamId && frame.type === 'item' && frame.value === 'session-expired') { expired(); return }

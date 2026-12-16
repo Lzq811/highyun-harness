@@ -1,4 +1,3 @@
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 /** Native welcome window and its presentation-only renderer. */
 
 import { join } from 'node:path'
@@ -67,6 +66,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     for (const channel of [
       WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
       WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
+      WELCOME_IPC.highyunLogin, WELCOME_IPC.highyunSelect, WELCOME_IPC.highyunCancel,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -102,16 +102,21 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     await operations.skip()
   })
-  ipcMain.handle(WELCOME_IPC.start, async (event) => { assertSender(event); return operations.startSignIn() })
-  ipcMain.handle(WELCOME_IPC.cancel, async (event, id: unknown) => {
+  const highyun = operations.highyun
+  ipcMain.handle(WELCOME_IPC.highyunLogin, async (event, mobile: unknown, password: unknown) => {
     assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.cancelSignIn(id as SignInAttemptId)
+    if (highyun === undefined || typeof mobile !== 'string' || typeof password !== 'string') throw new Error('desktop welcome: invalid login action')
+    return highyun.login(mobile, password)
   })
-  ipcMain.handle(WELCOME_IPC.copyLink, async (event, id: unknown) => {
+  ipcMain.handle(WELCOME_IPC.highyunSelect, async (event, challenge: unknown, orgId: unknown) => {
     assertSender(event)
-    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
-    return operations.copySignInLink(id as SignInAttemptId)
+    if (highyun === undefined || typeof challenge !== 'string' || typeof orgId !== 'string') throw new Error('desktop welcome: invalid organization action')
+    return highyun.selectOrg(challenge, orgId)
+  })
+  ipcMain.handle(WELCOME_IPC.highyunCancel, async (event, challenge: unknown) => {
+    assertSender(event)
+    if (highyun === undefined || typeof challenge !== 'string') throw new Error('desktop welcome: invalid cancellation')
+    return highyun.cancel(challenge)
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

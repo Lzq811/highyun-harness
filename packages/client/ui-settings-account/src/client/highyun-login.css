@@ -1,0 +1,266 @@
+.highyun-login-form {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 420px;
+}
+.highyun-login-form label,
+.highyun-login-form .highyun-field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  text-align: start;
+}
+.highyun-login-form input,
+.highyun-login-form select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+.highyun-login-form select option { color: CanvasText; background: Canvas; }
+.highyun-login-form [role="alert"] { color: #b63b32; margin: 0; }
+.highyun-login-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.highyun-login-form button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.highyun-login-form button.primary { background: var(--dsh-highyun-forest, #286c38); color: #fff; }
+.highyun-login-form button:disabled { opacity: .55; cursor: default; }
+
+.highyun-login-page,
+.highyun-credentials {
+  --highyun-ink: var(--dsw-alias-label-primary, #18271d);
+  --highyun-muted: var(--dsw-alias-label-secondary, #526356);
+  --highyun-accent: var(--dsh-highyun-accent, #286c38);
+  --highyun-tint: var(--dsh-highyun-tint, #e6f3e3);
+  color: var(--highyun-ink);
+}
+
+.highyun-login-page {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(240px, 38%) minmax(0, 1fr);
+  min-height: 100%;
+  background: var(--dsw-alias-bg-layer-1, light-dark(#fff, #202d23));
+}
+
+:root[data-platform='darwin']:not([data-fullscreen]) .highyun-login-page {
+  padding-top: var(--dsh-frame-top-clearance, 48px);
+}
+
+.highyun-login-rail {
+  --highyun-rail-ink: #e6f3e3;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(28px, 5vw, 72px);
+  background: var(--dsh-highyun-canopy, #184e29);
+  color: var(--highyun-rail-ink);
+}
+
+.highyun-login-rail::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 25% -35% -12% 5%;
+  background: repeating-linear-gradient(90deg, transparent 0 16%, currentColor 16% 28%, transparent 28% 34%);
+  transform: skewX(-18deg);
+  opacity: .14;
+}
+
+.highyun-login-body {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(28px, 6vw, 88px);
+}
+
+.highyun-login-content {
+  width: min(100%, 420px);
+}
+
+.highyun-login-heading {
+  margin-bottom: 30px;
+}
+
+.highyun-login-heading h1 {
+  margin: 0;
+}
+
+.highyun-login-heading img {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+}
+
+.highyun-credentials .highyun-org-description {
+  margin: 6px 0 0;
+  color: var(--highyun-muted, #526356);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+@media (max-width: 680px) {
+  .highyun-login-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .highyun-login-rail {
+    padding: 24px clamp(24px, 7vw, 48px);
+  }
+
+  .highyun-login-rail::after {
+    inset: -20% -18% -35% 50%;
+  }
+
+  .highyun-login-body {
+    align-items: start;
+    padding: 36px clamp(24px, 7vw, 48px);
+  }
+}
+
+.highyun-credentials {
+  gap: 16px;
+  text-align: start;
+}
+
+.highyun-credentials label,
+.highyun-credentials .highyun-field {
+  min-width: 0;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.highyun-credentials .highyun-password {
+  position: relative;
+  display: grid;
+}
+
+.highyun-credentials .highyun-password input {
+  padding-inline-end: 42px;
+}
+
+.highyun-credentials .highyun-password-toggle {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-start-end-radius: 9px;
+  border-end-end-radius: 9px;
+  background: none;
+  color: var(--highyun-muted, #526356);
+  cursor: pointer;
+}
+
+.highyun-credentials .highyun-password-toggle:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.highyun-credentials .highyun-password-toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.highyun-credentials :is(input, select) {
+  min-height: 44px;
+  border-color: var(--dsw-alias-border-l2, #c7d6ca);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1, light-dark(#fff, #202d23));
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.highyun-credentials input::placeholder {
+  color: var(--highyun-muted);
+  font-size: 14px;
+}
+
+.highyun-credentials :is(input, select):focus {
+  border-color: var(--highyun-accent);
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.highyun-credentials [role="alert"] {
+  padding: 9px 12px;
+  border-inline-start: 2px solid currentColor;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--dsw-alias-state-error-primary, light-dark(#a72d28, #ff9b94));
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.highyun-credentials .highyun-login-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.highyun-credentials .highyun-login-submit,
+.highyun-credentials .highyun-login-back {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.highyun-credentials .highyun-login-submit {
+  border-color: transparent;
+  background: var(--dsh-highyun-forest, #286c38);
+  color: #fff;
+}
+
+.highyun-credentials .highyun-login-back {
+  min-width: 66px;
+  border-color: var(--dsw-alias-border-l2, #c7d6ca);
+}
+
+.highyun-credentials button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .highyun-credentials .highyun-login-back:not(:disabled):hover {
+    background: var(--highyun-tint);
+  }
+
+  .highyun-credentials .highyun-login-submit:not(:disabled):hover {
+    background: var(--dsh-highyun-canopy, #184e29);
+  }
+
+  .highyun-credentials .highyun-password-toggle:not(:disabled):hover {
+    color: var(--highyun-ink);
+  }
+}
+
+.highyun-welcome-login {
+  --dsh-highyun-accent: light-dark(#286c38, #83cd79);
+  --dsh-highyun-tint: light-dark(#e6f3e3, #263c2a);
+  --dsw-alias-state-business-primary: var(--dsh-highyun-accent);
+  width: min(100%, 360px);
+  text-align: start;
+}

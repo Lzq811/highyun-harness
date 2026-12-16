@@ -1,4 +1,5 @@
-import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { HighyunLoginResult } from '@deepseek-ai/dsh-highyun-account/types'
 /** Localized welcome copy and write-only credential actions. */
 
 import { contextBridge, ipcRenderer } from 'electron'
@@ -15,9 +16,11 @@ const api: WelcomeApi = {
   },
   analyticsEnabled: () => ipcRenderer.invoke(WELCOME_IPC.analyticsEnabled) as Promise<boolean>,
   takeNotice: () => ipcRenderer.invoke(WELCOME_IPC.takeNotice) as Promise<WelcomeNotice | undefined>,
-  startSignIn: () => ipcRenderer.invoke(WELCOME_IPC.start) as Promise<AccountView>,
-  cancelSignIn: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.cancel, id) as Promise<AccountView>,
-  copySignInLink: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.copyLink, id) as Promise<void>,
+  highyun: {
+    login: (mobile, password) => ipcRenderer.invoke(WELCOME_IPC.highyunLogin, mobile, password) as Promise<HighyunLoginResult>,
+    selectOrg: (challenge, orgId) => ipcRenderer.invoke(WELCOME_IPC.highyunSelect, challenge, orgId) as Promise<HighyunLoginResult>,
+    cancel: challenge => ipcRenderer.invoke(WELCOME_IPC.highyunCancel, challenge) as Promise<boolean>,
+  },
   onAccountState: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, state: AccountView): void =>{  listener(state) }
     ipcRenderer.on(WELCOME_IPC.state, receive)

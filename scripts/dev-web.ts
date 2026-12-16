@@ -447,6 +447,7 @@ if (isMain) {
     process.exit(1)
   }
 
+  process.env.HIGHYUN_API_ENV ??= 'dev'
   const buildEnvironment = devWebBuildEnvironment(repoRoot, process.env)
   for (const name of Object.keys(process.env)) {
     if (name === CLIENT_BUILD_PROFILE_SELECTOR || name.startsWith('DSH_CLIENT_')) {

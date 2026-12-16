@@ -1,0 +1,79 @@
+import type { HighyunLoginError } from './types.ts'
+
+const DEFAULT_ORIGIN = 'http://192.168.1.127:25005'
+const EXPIRED = /Token失效|登录已失效|登录已过期|未授权，请重新登录/i
+
+export function resolveHighyunApi(environment: NodeJS.ProcessEnv) {
+  const mode = environment.HIGHYUN_API_ENV ?? 'prod'
+  if (mode !== 'dev' && mode !== 'prod') throw new Error('highyun-account: invalid API environment')
+  const url = new URL(environment[mode === 'dev' ? 'HIGHYUN_API_BASE_URL_DEV' : 'HIGHYUN_API_BASE_URL_PROD'] ?? DEFAULT_ORIGIN)
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('highyun-account: API base URL must be an HTTP(S) origin')
+  }
+  return { mode, origin: url.origin }
+}
+
+export function object(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ApiFailure('protocol')
+  return value as Record<string, unknown>
+}
+
+export function text(value: unknown): string {
+  if (typeof value !== 'string' || value.trim() === '') throw new ApiFailure('protocol')
+  return value
+}
+
+export class ApiFailure extends Error {
+  constructor(readonly code: HighyunLoginError, readonly publicMessage?: string) { super(code) }
+}
+
+type AccountPath = '/harness/login' | '/harness/login/org' | '/harness/logout'
+interface RequestOptions {
+  readonly signal: AbortSignal
+  readonly token?: string
+  readonly invalidate?: (token: string) => Promise<void>
+}
+
+export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 15_000) {
+  return async (path: AccountPath, body: Record<string, string>, options: RequestOptions): Promise<unknown> => {
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const signal = AbortSignal.any([timeout, options.signal])
+    const headers = new Headers({ 'content-type': 'application/json' })
+    const { token } = options
+    if (token !== undefined) {
+      headers.set('X-Access-Token', token)
+      headers.set('token', token)
+      headers.set('Authorization', `Bearer ${token}`)
+    }
+    let response: Response
+    try {
+      response = await send(new URL(path, origin), { method: 'POST', headers, body: JSON.stringify(body), signal, redirect: 'error' })
+    } catch {
+      throw new ApiFailure(timeout.aborted ? 'timeout' : options.signal.aborted ? 'expired' : 'network')
+    }
+    let payload: Record<string, unknown>
+    try { payload = object(await response.json()) }
+    catch {
+      if (timeout.aborted) throw new ApiFailure('timeout')
+      if (options.signal.aborted) throw new ApiFailure('expired')
+      payload = {}
+    }
+    const rawMessage = payload.message
+    const message = typeof rawMessage === 'string' && rawMessage.length <= 240
+      && !Object.values(body).some(value => value.length > 0 && rawMessage.includes(value))
+      && (token === undefined || !rawMessage.includes(token))
+      ? rawMessage.replace(/[\x00-\x1f\x7f]/gu, ' ').trim() || undefined : undefined
+    const unauthorized = response.status === 401 || payload.code === 401 || payload.code === '401'
+      || (typeof payload.message === 'string' && EXPIRED.test(payload.message))
+    if (unauthorized && token !== undefined) {
+      await options.invalidate?.(token)
+      throw new ApiFailure('expired')
+    }
+    if (!response.ok || unauthorized) throw new ApiFailure('rejected', message)
+    if (payload.code !== 200 && payload.code !== '200') {
+      if (typeof payload.code !== 'number' && typeof payload.code !== 'string') throw new ApiFailure('protocol')
+      throw new ApiFailure('rejected', message)
+    }
+    return payload.data
+  }
+}
