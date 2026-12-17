@@ -52,7 +52,7 @@ const CODEX_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-codex')
 const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-claude-code')
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
-const MINIMAL_PROMPT = 'You are a helpful software engineer assistant.'
+const MINIMAL_PROMPT = 'You are a helpful software engineering assistant in HighYun Harness.'
 /** Deterministic model responses for the shipped minimal compaction path. */
 class MinimalCompactionAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -700,7 +700,7 @@ describe('the shipped Web composition', () => {
         expect(codePointLength(text) - codePointLength(path) + 256, file).toBeLessThan(8192)
       }
 
-      // Creator adds its DSH customization intent to the shared coding persona.
+      // Creator adds its customization intent to the shared work-assistant persona.
       const standard = await ctx.agents.create({
         sessionId: brandString<SessionId>('preset-cordis-standard-persona'),
         setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
@@ -711,10 +711,14 @@ describe('the shipped Web composition', () => {
         const cordisPersona = await persona(handle.agent)
         expect(cordisPersona.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
         const standardPersona = await persona(standard.agent)
+        const identity = (await ctx.systemPrompt.assemble({ scope: standard.agent })).sections
+          .find(section => section.name === 'harness:identity')
+        expect(identity?.text).toBe('You are the AI assistant in HighYun Harness. When introducing yourself, name HighYun Harness as the application and distinguish it from the underlying model.')
         const standardPrefix = standardPersona.find(section => section.name === 'deployment:persona-prefix')
-        expect(standardPrefix?.text).toMatch(/^You are a coding agent powered by the .+ model\.$/u)
+        expect(standardPrefix?.text).toMatch(/^You are an AI work assistant powered by the .+ model,/u)
+        expect(standardPrefix?.text).toContain('helping users organize information, draft documents, analyze problems, and complete everyday tasks.')
         expect(cordisPersona).toEqual(standardPersona.map(section => section.name === 'deployment:persona-prefix'
-          ? { ...section, text: `${section.text} You help the user customize DeepSeek Harness itself.` }
+          ? { ...section, text: `${section.text} You also help users customize HighYun Harness.` }
           : section))
         expect(await toolNames(ctx, handle.agent)).toContain('apply_patch')
         const definition = composeEntries([webPatches('Creator persona')])

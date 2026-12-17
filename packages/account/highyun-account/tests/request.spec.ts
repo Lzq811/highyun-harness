@@ -5,7 +5,8 @@ const signal = new AbortController().signal
 
 describe('HighYun upstream transport', () => {
   it('selects the runtime environment independently of the build profile', () => {
-    expect(resolveHighyunApi({ DSH_CLIENT_BUILD_PROFILE: 'local' })).toEqual({ mode: 'prod', origin: 'http://192.168.1.127:25005' })
+    expect(resolveHighyunApi({ DSH_CLIENT_BUILD_PROFILE: 'local' })).toEqual({ mode: 'prod', origin: 'http://192.168.1.132:25005' })
+    expect(resolveHighyunApi({ HIGHYUN_API_ENV: 'dev' })).toEqual({ mode: 'dev', origin: 'http://192.168.1.132:25005' })
     expect(resolveHighyunApi({
       HIGHYUN_API_ENV: 'dev', HIGHYUN_API_BASE_URL_DEV: 'https://dev.example.test/',
       HIGHYUN_API_BASE_URL_PROD: 'https://prod.example.test',
@@ -49,7 +50,7 @@ describe('HighYun upstream transport', () => {
       .mockResolvedValueOnce(new Response('not json'))
       .mockResolvedValueOnce(Response.json({ code: 400, message: 'invalid mock-password' }))
     const call = createHighyunRequest('https://example.test', send)
-    await expect(call('/harness/login', {}, { signal })).rejects.toMatchObject({ code: 'protocol' })
+    await expect(call('/harness/login', {}, { signal })).rejects.toMatchObject({ code: 'protocol', publicMessage: 'response JSON' })
     await expect(call('/harness/login', { password: 'mock-password' }, { signal })).rejects.toMatchObject({ code: 'rejected', publicMessage: undefined })
   })
 

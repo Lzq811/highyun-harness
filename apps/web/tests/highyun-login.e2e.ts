@@ -1,19 +1,33 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { expect, it, vi } from 'vitest'
-import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { HighyunLoginResult } from '@deepseek-ai/dsh-highyun-account/types'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 
 it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authenticated Web Host', async () => {
   const orgs = [{ org_id: 'sample-org', org_name: 'Test Organization', name: 'Test User' }]
+  const gateway = {
+    route: 'goai', display_name: 'GoAI', api_key_env: 'GOAI_GATEWAY_TOKEN',
+    api: 'openai-completions', base_url: '',
+    gateway_token: 'synthetic-gateway-key', stream_idle_timeout_ms: 600_000,
+    compat: { supports_usage_in_streaming: true }, models: [{ id: 'stale-login-payload-model' }],
+  }
   const calls: Array<{ path: string | undefined; body: unknown }> = []
   const logoutAuthorization: Array<string | undefined> = []
+  const modelAuthorization: Array<string | undefined> = []
+  let listedModels = [{ id: 'gateway-model', name: 'Gateway Model' }]
   let logoutCode = 500
   let mismatch = true
   let needsOrganization = true
   let holdOrganization: { received: () => void; release: Promise<void> } | undefined
   const upstream = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/harness/v1/models') {
+      modelAuthorization.push(request.headers.authorization)
+      response.setHeader('content-type', 'application/json')
+      response.end(JSON.stringify({ data: listedModels }))
+      return
+    }
     let body = ''
     request.setEncoding('utf8').on('data', (chunk: string) => { body += chunk })
     request.on('end', () => {
@@ -21,13 +35,13 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
       response.setHeader('content-type', 'application/json')
       if (request.url === '/harness/login') {
         const data = needsOrganization ? { need_select_org: true, orgs } : {
-          ...orgs[0], need_select_org: false, token: 'synthetic-test-token', mobile: '13900139000', is_top: 0,
+          ...orgs[0], need_select_org: false, token: 'synthetic-test-token', mobile: '13900139000', is_top: 0, gateway,
         }
         response.end(JSON.stringify({ code: 200, data }))
       } else if (request.url === '/harness/login/org') {
         const reply = (): void => { response.end(JSON.stringify({ code: 200, data: {
           ...orgs[0], org_id: mismatch ? 'wrong-org' : 'sample-org', need_select_org: false,
-          token: 'synthetic-test-token', mobile: '13900139000', is_top: 0,
+          token: 'synthetic-test-token', mobile: '13900139000', is_top: 0, gateway,
         } })) }
         if (holdOrganization === undefined) reply()
         else {
@@ -44,7 +58,9 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
   const address = upstream.address()
   if (address === null || typeof address === 'string') throw new Error('missing mock upstream address')
   vi.stubEnv('HIGHYUN_API_ENV', 'dev')
-  vi.stubEnv('HIGHYUN_API_BASE_URL_DEV', `http://127.0.0.1:${String(address.port)}`)
+  const upstreamOrigin = `http://127.0.0.1:${String(address.port)}`
+  gateway.base_url = `\`${upstreamOrigin}/harness/v1\``
+  vi.stubEnv('HIGHYUN_API_BASE_URL_DEV', upstreamOrigin)
   let scaffold: Awaited<ReturnType<typeof launchWebScaffold>> | undefined
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
   try {
@@ -57,7 +73,7 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     browser = await chromium.launch(executablePath === undefined ? {} : { executablePath })
     const page = await browser.newPage({ locale: 'en-US' })
     const pageErrors: string[] = []
-    page.on('pageerror', error => { pageErrors.push(error.message) })
+    page.on('pageerror', (error) => { pageErrors.push(error.message) })
     const unauthenticated = await page.request.post(new URL('/api/highyunAccount/getState', scaffold.baseUrl).href, {
       data: { type: 'client-request', rpcId: 'unauthenticated', method: 'highyunAccount/getState', payload: { args: {} } },
     })
@@ -89,6 +105,18 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     await page.getByRole('button', { name: 'Confirm organization' }).click()
     const identity = page.getByRole('button', { name: 'Test User · Test Organization' })
     await identity.waitFor()
+    const modelSettings = () => scaffold?.ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')
+    expect(modelSettings()?.user).toMatchObject({ providers: { goai: {
+      displayName: 'GoAI', apiKeyEnv: 'GOAI_GATEWAY_TOKEN', api: 'openai-completions',
+      baseURL: `${upstreamOrigin}/harness/v1`, models: listedModels, streamIdleTimeoutMs: 600_000,
+      compat: { supportsUsageInStreaming: true },
+    } } })
+    expect(JSON.stringify(modelSettings())).not.toContain(gateway.gateway_token)
+    expect(await scaffold.ctx.credentials.resolve(credentialRef(gateway.api_key_env))).toMatchObject({ value: gateway.gateway_token })
+    expect(scaffold.ctx.llm.listConfigurableProviders()).toContainEqual(expect.objectContaining({ provider: 'goai', displayName: 'GoAI' }))
+    await scaffold.ctx.settings.mutate('llm-pi-ai', [
+      { op: 'set', path: ['providers', 'goai', 'models'], value: [{ id: 'manually-added-model' }] },
+    ])
     await page.reload()
     await identity.click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
@@ -101,9 +129,13 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     await confirmSignOut.click()
     const accountMenu = page.getByRole('button', { name: 'Account menu', exact: true })
     needsOrganization = false
+    listedModels = []
+    gateway.gateway_token = 'synthetic-refreshed-gateway-key'
     await accountMenu.click()
     await submitCredentials()
     await identity.click()
+    expect(modelSettings()?.user).toMatchObject({ providers: { goai: { models: [] } } })
+    expect(modelAuthorization).toEqual(['Bearer synthetic-gateway-key', 'Bearer synthetic-refreshed-gateway-key'])
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
     await settings.getByRole('button', { name: 'Account', exact: true }).click()
@@ -145,15 +177,15 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
       const choice = { challenge: started.challenge, orgId: 'sample-org' }
       await expect(invoke(otherOwner, 'selectOrg', choice)).resolves.toEqual({ status: 'error', code: 'expired' })
       await expect(invoke(owner, 'selectOrg', { ...choice, orgId: 'unlisted-org' })).resolves.toEqual({ status: 'error', code: 'organization' })
-      const received = Promise.withResolvers<void>()
-      const release = Promise.withResolvers<void>()
-      holdOrganization = { received: received.resolve, release: release.promise }
+      const received = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      holdOrganization = { received: () => { received.resolve(undefined) }, release: release.promise }
       const pending = invoke(owner, 'selectOrg', choice)
       try {
         await received.promise
         await invoke(owner, 'cancel', { challenge: started.challenge })
       } finally {
-        release.resolve()
+        release.resolve(undefined)
       }
       await expect(pending).resolves.toEqual({ status: 'error', code: 'expired' })
       await expect(invoke(owner, 'getState')).resolves.toEqual({ status: 'signed-out' })

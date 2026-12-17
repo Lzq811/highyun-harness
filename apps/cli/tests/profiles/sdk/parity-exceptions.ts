@@ -6,6 +6,8 @@ import type { ParityException } from './parity.ts'
 
 const modelSelection = 'Desktop enables subagent model selection and discovery; SDK delegation inherits the caller model by default.'
 const webSurface = 'Desktop tells the model about the Web GUI that serves it; the SDK has no graphical surface.'
+const harnessIdentity = 'Web and Desktop identify the HighYun Harness application; the generic SDK retains its default identity.'
+const workAssistantPersona = 'Web and Desktop use a general work-assistant persona; the generic SDK retains its coding persona.'
 const harnessSource = 'Desktop composes harness-dev-context to name the Harness checkout that serves its GUI; SDK embedders do not run the GUI.'
 const primaryRuntime = 'Desktop always ships the primary runtime and selects it for the desktop profile; the SDK uses it only when the caller provides DSH_PRIMARY_RUNTIME or downloads it, and otherwise points the Office skills at the user Python.'
 const presetRegistry = 'Desktop mounts each Session agent from an agent preset selected through the registry; the SDK composes its agent rows directly, so its base row stays disabled.'
@@ -20,6 +22,11 @@ export const parityExceptions: readonly ParityException[] = [
   { kind: 'config', key: 'tool-subagent:/config/modelSelection', reason: modelSelection },
   { kind: 'config', key: 'tool-subagent:/config/modelDiscovery', reason: modelSelection },
   { kind: 'section', key: 'app:web-surface', side: 'desktop', reason: webSurface },
+  { kind: 'config', key: 'system-prompt:/config/harnessIdentity', reason: harnessIdentity },
+  { kind: 'section', key: 'harness:identity', reason: harnessIdentity },
+  { kind: 'config', key: 'persona:/config/prefix', reason: workAssistantPersona },
+  { kind: 'config', key: 'system-prompt:/config/personaPrefix', reason: workAssistantPersona },
+  { kind: 'section', key: 'deployment:persona-prefix', reason: workAssistantPersona },
   { kind: 'section', key: 'runtime-context/app:web-surface', side: 'desktop', reason: webSurface },
   { kind: 'section', key: 'harness:source', side: 'desktop', reason: harnessSource },
   { kind: 'section', key: 'runtime-context/harness:source', side: 'desktop', reason: harnessSource },

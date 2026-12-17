@@ -19,6 +19,26 @@ const configWith = (model: Record<string, unknown>): (() => unknown) =>
   routeWith({ models: [{ id: 'm', ...model }] })
 
 describe('reasoning schema boundary', () => {
+  it('keeps an explicitly empty custom provider available without serving models', () => {
+    const pending = routeWith({ models: [], allowEmptyModels: true, compat: { supportsUsageInStreaming: true } })() as Options
+    const resolved = resolveProfiles(pending.providers).get('acme-gateway')
+    expect(resolved?.piProvider?.getModels()).toEqual([])
+    const incompatible = routeWith({
+      api: 'anthropic-messages', models: [], allowEmptyModels: true, compat: { supportsUsageInStreaming: true },
+    })() as Options
+    expect(() => resolveProfiles(incompatible.providers)).toThrow(/supportsUsageInStreaming/)
+    const incomplete = routeWith({ models: [] })() as Options
+    expect(() => resolveProfiles(incomplete.providers)).toThrow(/resolves no models/)
+  })
+
+  it('does not fall back to the installed catalog for an explicitly empty gateway', () => {
+    const gateway = { api: 'openai-completions', baseURL: 'https://acme.test', models: [] }
+    const fallback = resolveProfiles({ openrouter: gateway }).get('openrouter')
+    expect(fallback?.piProvider?.getModels().length).toBeGreaterThan(0)
+    const empty = resolveProfiles({ openrouter: { ...gateway, allowEmptyModels: true } }).get('openrouter')
+    expect(empty?.piProvider?.getModels()).toEqual([])
+  })
+
   it('accepts an empty provider section and propagates unexpected catalog failures', () => {
     expect(() => { assertServiceable({}) }).not.toThrow()
     const failure = new TypeError('model metadata lookup failed')

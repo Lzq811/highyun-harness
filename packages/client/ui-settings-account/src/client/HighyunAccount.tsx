@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { Button, Modal, Menu, Toast, IconCloseOutlineRegular, IconEllipsisOutlineMedium, IconPaperPlaneOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HighyunAccountState, HighyunIdentity, HighyunLoginActions } from '@deepseek-ai/dsh-highyun-account/types'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -15,25 +15,33 @@ export interface HighyunAccountInjected {
   readonly openLogin: () => void
   readonly signOut: () => Promise<void>
   readonly language: () => string
-  readonly bindModelKey: (open: () => void) => () => void
   readonly contactUs: () => void
 }
 
 export function HighyunAccountMenu({
-  subscribe, getState, openLogin, signOut, language, bindModelKey, contactUs, wide, openSettings, openOnboarding, settingsShortcut, t,
+  subscribe, getState, openLogin, signOut, language, contactUs, wide, openSettings, settingsShortcut, t,
 }: PropsRuntime<'settings.launcher'> & PropsLocale<'settings.account'> & InjectFace<HighyunAccountInjected>) {
   const state = useSyncExternalStore(subscribe, getState)
   const locale = language()
   const copy = highyunCopy(locale)
-  useEffect(() => bindModelKey(() => { openOnboarding('deepseek-official') }), [bindModelKey, openOnboarding])
   const [open, setOpen] = useState(false)
   const [logout, setLogout] = useState(false)
   const [dismissedExpiry, setDismissedExpiry] = useState<HighyunAccountState>()
   const signedIn = state.status === 'signed-in'
   const identity = signedIn ? `${state.identity.name} · ${state.identity.org_name}` : undefined
+  const dismissExpiry = useCallback(() => { setDismissedExpiry(state) }, [state])
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const closeSignOut = useCallback(() => { setLogout(false) }, [])
+  const selectMenuItem = useCallback((id: string) => {
+    setOpen(false)
+    if (id === 'settings') openSettings()
+    else if (id === 'feedback') contactUs()
+    else if (signedIn) setLogout(true)
+    else openLogin()
+  }, [openSettings, contactUs, signedIn, openLogin])
   return <div className={css.root} data-inset={signedIn && wide}>
     {state.status === 'signed-out' && state.expired && dismissedExpiry !== state
-      && <Toast text={copy.expired} onDone={() => { setDismissedExpiry(state) }} />}
+      && <Toast text={copy.expired} onDone={dismissExpiry} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor}
       anchor={<button type="button" className={css.trigger} aria-label={identity ?? t('menu')}
         title={identity} data-collapsed={!wide} data-signed-out={!signedIn}
@@ -49,19 +57,15 @@ export function HighyunAccountMenu({
           icon: signedIn ? <LogoutIcon /> : <IconUserOutlineRegular size={14} />,
         },
       ]}
-      onClose={() => { setOpen(false) }} onSelect={id => {
-        setOpen(false)
-        if (id === 'settings') openSettings()
-        else if (id === 'feedback') contactUs()
-        else if (signedIn) setLogout(true)
-        else openLogin()
-      }} />
-    {logout && signedIn && <HighyunSignOut copy={copy} identity={state.identity} signOut={signOut} close={() => { setLogout(false) }} />}
+      onClose={closeMenu} onSelect={selectMenuItem} />
+    {logout && signedIn && <HighyunSignOut copy={copy} identity={state.identity} signOut={signOut} close={closeSignOut} />}
   </div>
 }
 
 export function HighyunLoginPage({ loginActions, language, close }: PropsRuntime<'shell.page'> & InjectFace<{
-  loginActions: HighyunLoginActions; language: () => string; close: () => void
+  loginActions: HighyunLoginActions
+  language: () => string
+  close: () => void
 }>) {
   const locale = language()
   const copy = highyunCopy(locale)
@@ -81,11 +85,19 @@ export function HighyunLoginPage({ loginActions, language, close }: PropsRuntime
 }
 
 function HighyunSignOut({ copy, identity, signOut, close }: {
-  copy: ReturnType<typeof highyunCopy>; identity: HighyunIdentity; signOut: () => Promise<void>; close: () => void
+  copy: ReturnType<typeof highyunCopy>
+  identity: HighyunIdentity
+  signOut: () => Promise<void>
+  close: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const dismiss = () => { if (!busy) close() }
+  const dismiss = useCallback(() => { if (!busy) close() }, [busy, close])
+  const confirm = useCallback(() => {
+    setBusy(true)
+    setError(false)
+    void signOut().then(close, () => { setError(true) }).finally(() => { setBusy(false) })
+  }, [signOut, close])
   return <Modal open headless title={copy.signOut} className={dialog.card ?? ''} onClose={dismiss}>
     <div className={dialog.content}>
       <header className={dialog.heading}>
@@ -106,10 +118,9 @@ function HighyunSignOut({ copy, identity, signOut, close }: {
     </div>
     <footer className={dialog.actions}>
       <Button variant="outline" data-modal-autofocus disabled={busy} onClick={dismiss}>{copy.cancel}</Button>
-      <Button variant="primary" disabled={busy} onClick={() => {
-        setBusy(true); setError(false)
-        void signOut().then(close, () => { setError(true) }).finally(() => { setBusy(false) })
-      }}><span role="status">{busy ? copy.signingOut : copy.signOut}</span></Button>
+      <Button variant="primary" disabled={busy} onClick={confirm}>
+        <span role="status">{busy ? copy.signingOut : copy.signOut}</span>
+      </Button>
     </footer>
   </Modal>
 }
@@ -120,6 +131,7 @@ PropsRuntime<'settings.section'> & InjectFace<HighyunAccountInjected>) {
   const locale = language()
   const copy = highyunCopy(locale)
   const [logout, setLogout] = useState(false)
+  const closeSignOut = useCallback(() => { setLogout(false) }, [])
   return <section aria-label={copy.name} className="highyun-login-form">
     <h2>{copy.name}</h2>
     {state.status === 'signed-in' ? <>
@@ -130,7 +142,7 @@ PropsRuntime<'settings.section'> & InjectFace<HighyunAccountInjected>) {
       </dl>
       <button type="button" className="secondary" onClick={() => { setLogout(true) }}>{copy.signOut}</button>
       {logout && <HighyunSignOut copy={copy} identity={state.identity}
-        signOut={signOut} close={() => { setLogout(false) }} />}
+        signOut={signOut} close={closeSignOut} />}
     </> : <button type="button" className="primary" onClick={() => { close(); openLogin() }}>{copy.title}</button>}
   </section>
 }

@@ -71,7 +71,6 @@ export function apply(ctx: Context): void {
   }
   // Desktop main opens the authorization page natively; Web requests a separate popup.
   const browser = new BrowserLogin(url => authorizeUrlWithTheme(url, ctx.theme.getTheme().active.colorScheme))
-  let openModelKey: (() => void) | undefined
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
   const listeners = new Set<() => void>()
   const publish = (value: AccountSnapshot) => { snapshot = value; for (const listener of listeners) listener() }
@@ -348,7 +347,7 @@ export function apply(ctx: Context): void {
       dispose?.()
     }
     const highyun: HighyunAccountInjected = {
-      subscribe: listener => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
+      subscribe: (listener) => { subscribers.add(listener); return () => { subscribers.delete(listener) } },
       getState: () => state,
       language: () => ctx.locale.getSnapshot().active,
       contactUs: operations.contactUs,
@@ -358,10 +357,6 @@ export function apply(ctx: Context): void {
           name: 'shell.page', locale: 'settings.account',
           inject: () => ({ loginActions: highyun.loginActions, language: highyun.language, close: closeLoginPage }),
         }, HighyunLoginPage))
-      },
-      bindModelKey: open => {
-        openModelKey = open
-        return () => { if (openModelKey === open) openModelKey = undefined }
       },
       loginActions: {
         login: async (mobile, password) => {
@@ -411,6 +406,6 @@ export function apply(ctx: Context): void {
   }, AccountNotices)))
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'deepseek-model-sign-in', locale: 'settings.account',
-    inject: () => ({ ...operations, openModelKey: () => { openModelKey?.() } }),
+    inject: () => operations,
   }, DeepSeekModelSignIn)))
 }

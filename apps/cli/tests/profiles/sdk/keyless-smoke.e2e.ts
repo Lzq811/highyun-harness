@@ -777,7 +777,7 @@ it.each(['standard', 'ptc'] as const)('lists and loads the packaged dsh-doc skil
     return value.method === 'session.event' && params?.sessionId === 'dsh-doc' && params.event?.type === 'turn/end'
   }, () => stderr)
   expect(requests).toHaveLength(toolUses.length + 1)
-  expect(JSON.stringify(requests[0]!.messages)).toMatch(/- `dsh-doc`: Use when a task needs facts about DeepSeek Harness/)
+  expect(JSON.stringify(requests[0]!.messages)).toMatch(/- `dsh-doc`: Use when a task needs facts about HighYun Harness/)
   if (mode === 'ptc') expect(requests[0]!.tools.map(tool => tool.name)).toEqual(['run_code'])
   else {
     const messages = requests[1]!.messages as { content: { tool_use_id?: string }[] }[]

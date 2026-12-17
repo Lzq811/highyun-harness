@@ -14,7 +14,7 @@ export type HighyunAccountState =
   | { readonly status: 'signed-out'; readonly expired?: true }
   | { readonly status: 'signed-in'; readonly identity: HighyunIdentity }
 
-export type HighyunLoginError = 'mobile' | 'password' | 'timeout' | 'network' | 'protocol' | 'organization' | 'expired' | 'rejected' | 'storage' | 'busy'
+export type HighyunLoginError = 'mobile' | 'password' | 'timeout' | 'network' | 'protocol' | 'organization' | 'expired' | 'rejected' | 'storage' | 'busy' | 'gateway-models'
 
 export type HighyunLoginResult =
   | { readonly status: 'signed-in' }

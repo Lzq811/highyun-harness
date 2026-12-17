@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService, type PeerScope } from '@deepseek-ai/dsh-typert-protocol'
+import { parseLoginGateway, saveLoginGateway } from './gateway.ts'
 import { ApiFailure, createHighyunRequest, object, resolveHighyunApi, text } from './request.ts'
 import type { HighyunAccountState, HighyunIdentity, HighyunLoginResult, HighyunOrganization } from './types.ts'
 
@@ -23,14 +24,19 @@ interface Attempt {
   busy: boolean
 }
 
-function organization(value: unknown): HighyunOrganization {
-  const row = object(value)
-  return { org_id: text(row.org_id), org_name: text(row.org_name), name: text(row.name) }
+function organization(value: unknown, field = 'data'): HighyunOrganization {
+  const row = object(value, field)
+  return {
+    org_id: text(row.org_id, `${field}.org_id`),
+    org_name: text(row.org_name, `${field}.org_name`),
+    name: text(row.name, `${field}.name`),
+  }
 }
 
 function identity(row: Record<string, unknown>): HighyunIdentity {
-  const mobile = text(row.mobile)
-  if (!MOBILE.test(mobile) || typeof row.is_top !== 'number' || !Number.isInteger(row.is_top)) throw new ApiFailure('protocol')
+  const mobile = text(row.mobile, 'data.mobile')
+  if (!MOBILE.test(mobile)) throw new ApiFailure('protocol', 'data.mobile')
+  if (typeof row.is_top !== 'number' || !Number.isInteger(row.is_top)) throw new ApiFailure('protocol', 'data.is_top')
   return { ...organization(row), mobile, is_top: row.is_top }
 }
 
@@ -58,7 +64,10 @@ export class HighyunAccount extends TypertRemoteService {
   private readonly issuer = `${this.api.mode}:${this.api.origin}`
   private readonly attempts = new Map<PeerScope, Attempt>()
   private readonly listeners = new Set<() => void>()
-  private readonly lifecycle = { expired: false, closed: false, write: Promise.resolve(), timer: undefined as ReturnType<typeof setTimeout> | undefined }
+  private readonly lifecycle = {
+    expired: false, closed: false, write: Promise.resolve(),
+    timer: undefined as ReturnType<typeof setTimeout> | undefined,
+  }
 
   constructor(ctx: Context) {
     super(ctx, 'highyunAccount', { namespace: 'highyunAccount' })
@@ -103,11 +112,12 @@ export class HighyunAccount extends TypertRemoteService {
   }
 
   private async write(token: string | undefined, profile?: HighyunIdentity): Promise<void> {
-    await this.ctx.credentials.modifyRecord(KEY, async current => {
-      const entries = current?.kind === 'grant' ? { ...object(current.payload) } : {}
-      if (token === undefined) delete entries[this.issuer]
-      else entries[this.issuer] = { ...profile, token }
-      return { kind: 'grant', payload: entries }
+    await this.ctx.credentials.modifyRecord(KEY, async (current) => {
+      const entries = current?.kind === 'grant' ? object(current.payload) : {}
+      const next = token === undefined
+        ? Object.fromEntries(Object.entries(entries).filter(([issuer]) => issuer !== this.issuer))
+        : { ...entries, [this.issuer]: { ...profile, token } }
+      return { kind: 'grant', payload: next }
     })
   }
 
@@ -146,12 +156,15 @@ export class HighyunAccount extends TypertRemoteService {
   }
 
   private async finish(peer: PeerScope, attempt: Attempt, data: Record<string, unknown>, orgId?: string): Promise<HighyunLoginResult> {
-    if (data.need_select_org !== false) throw new ApiFailure('protocol')
+    if (data.need_select_org !== false) throw new ApiFailure('protocol', 'data.need_select_org')
     if (orgId !== undefined && data.org_id !== orgId) throw new ApiFailure('organization')
     const profile = identity(data)
-    const token = text(data.token)
+    const token = text(data.token, 'data.token')
     if ((tokenExpiry(token) ?? Infinity) <= Date.now()) throw new ApiFailure('expired')
+    const gateway = parseLoginGateway(data.gateway)
     await this.serialize(async () => {
+      if (attempt.controller.signal.aborted || peer.signal.aborted) throw new ApiFailure('expired')
+      await saveLoginGateway(this.ctx, gateway, attempt.controller.signal)
       if (attempt.controller.signal.aborted || peer.signal.aborted) throw new ApiFailure('expired')
       await this.write(token, profile)
       if (attempt.controller.signal.aborted || peer.signal.aborted) {
@@ -186,12 +199,12 @@ export class HighyunAccount extends TypertRemoteService {
     peer.signal.addEventListener('abort', abort, { once: true, signal: controller.signal })
     signal.addEventListener('abort', abort, { once: true })
     try {
-      const data = object(await this.request('/harness/login', { mobile, password }, { signal: controller.signal }))
+      const data = object(await this.request('/harness/login', { mobile, password }, { signal: controller.signal }), 'data')
       if (controller.signal.aborted) throw new ApiFailure('expired')
       if (data.need_select_org !== true) return await this.finish(peer, attempt, data)
-      if (!Array.isArray(data.orgs) || data.orgs.length === 0) throw new ApiFailure('protocol')
-      const organizations = data.orgs.map(organization)
-      if (new Set(organizations.map(org => org.org_id)).size !== organizations.length) throw new ApiFailure('protocol')
+      if (!Array.isArray(data.orgs) || data.orgs.length === 0) throw new ApiFailure('protocol', 'data.orgs')
+      const organizations = data.orgs.map((org, index) => organization(org, `data.orgs[${index}]`))
+      if (new Set(organizations.map(org => org.org_id)).size !== organizations.length) throw new ApiFailure('protocol', 'data.orgs')
       attempt.orgs = organizations
       return { status: 'select-org', challenge: attempt.id, orgs: attempt.orgs }
     } catch (error) {
@@ -215,7 +228,7 @@ export class HighyunAccount extends TypertRemoteService {
     const abort = (): void => { this.drop(peer, attempt) }
     signal.addEventListener('abort', abort, { once: true })
     try {
-      const data = object(await this.request('/harness/login/org', { mobile: attempt.mobile, password: attempt.password, org_id: orgId }, { signal: attempt.controller.signal }))
+      const data = object(await this.request('/harness/login/org', { mobile: attempt.mobile, password: attempt.password, org_id: orgId }, { signal: attempt.controller.signal }), 'data')
       return await this.finish(peer, attempt, data, orgId)
     } catch (error) {
       return failure(error)

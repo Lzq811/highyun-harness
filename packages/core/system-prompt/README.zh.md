@@ -32,7 +32,7 @@ kind: "package-reference"
 
 `sessionProjections` 是必需依赖；服务激活会等待系统状态投影注册完成。
 
-配置拥有固定开场白、runtime 上下文、部署 persona 前缀与后缀与工具顺序；其余一切来自已注册的贡献。
+配置管理身份开场白、运行时上下文、部署 persona 的前缀和后缀以及工具顺序；其余内容来自已注册的贡献。
 
 ```yaml
 - name: '@deepseek-ai/dsh-system-prompt'
@@ -45,7 +45,8 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `includeHarnessIdentity` | `true` | 是否包含顺序为 −1000 的第一方固定开场白 `You are an AI agent powered by DeepSeek Harness.`。仅当兼容性部署拥有完整系统提示词时设为 false。 |
+| `includeHarnessIdentity` | `true` | 是否包含顺序为 −1000 的身份开场白。仅当兼容性部署拥有完整系统提示词时设为 false。 |
+| `harnessIdentity` | `You are an AI agent powered by DeepSeek Harness.` | 用于标识应用的开场白，不做变量插值。HighYun Web 与桌面端覆盖此值，不影响所选模型。 |
 | `includeRuntimeContext` | `true` | 是否在组装中包含可选的有序动态 runtime 上下文 |
 | `personaPrefix` | `''` | 全局 persona 前缀模板，顺序为 `0`，位于第一方指导之前 |
 | `personaSuffix` | `''` | 全局 `deployment:persona-suffix` 模板，顺序为 `10200`，位于第一方指导之后 |

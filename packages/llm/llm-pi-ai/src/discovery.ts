@@ -382,6 +382,7 @@ export async function discoverModels(
     for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
     response = await fetch(url, {
       method: 'GET',
+      cache: 'no-store',
       headers,
       ...request.signal === undefined ? {} : { signal: request.signal },
     })

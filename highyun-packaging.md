@@ -15,10 +15,12 @@ Web、macOS 与 Windows PC 共用 Host 请求配置。`pnpm run dev:web` 和 `pn
 | 环境变量 | 作用 | 默认值 |
 | --- | --- | --- |
 | `HIGHYUN_API_ENV` | 显式选 `dev` 或 `prod` | 由启动方式决定 |
-| `HIGHYUN_API_BASE_URL_DEV` | 开发环境 API 地址 | `http://192.168.1.127:25005` |
-| `HIGHYUN_API_BASE_URL_PROD` | 生产环境 API 地址 | `http://192.168.1.127:25005` |
+| `HIGHYUN_API_BASE_URL_DEV` | 开发环境 API 地址 | `http://192.168.1.132:25005` |
+| `HIGHYUN_API_BASE_URL_PROD` | 生产环境 API 地址 | `http://192.168.1.132:25005` |
 
 变量设在启动 Web Host 或桌面应用的进程环境中，修改后重启。Web 由部署机器连接登录服务，桌面由本机 Host 连接；三端都不会从浏览器直接请求上游。当前 HTTP 地址只用于受控内网联调，实际生产发布前应覆盖为 HTTPS 地址。
+
+登录接口完成身份验证后必须返回 `data.gateway`。Host 每次登录都用本次返回的 `base_url` 和 `gateway_token` 请求 `GET {base_url}/models`，不读取登录响应里的 `gateway.models`，也不回退到上次的模型列表。请求成功后更新高云管理的提供方配置；网关返回空列表就清空模型，查询失败则提示重试且不保存本次登录。
 
 ## Web
 

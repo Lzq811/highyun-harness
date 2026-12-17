@@ -11,7 +11,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are a coding agent powered by the {{model}} model.
+              prefix: You are an AI work assistant powered by the {{model}} model, helping users organize information, draft documents, analyze problems, and complete everyday tasks.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

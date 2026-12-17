@@ -748,8 +748,10 @@ export interface RouteCatalogRequest {
   api?: string
   /** Endpoint override; absent defers to the catalog model, then the catalog provider. */
   baseURL?: string
-  /** Configured catalog; absent means the whole installed catalog for this route. */
+  /** Configured catalog; absent defaults to the installed catalog unless empty lists are allowed. */
   models?: readonly PiAiModelProfile[]
+  /** A declared endpoint may explicitly serve no models. */
+  allowEmptyModels?: boolean
   /** Installed-catalog customizations by model id; only meaningful while `models` is absent. */
   modelOverrides?: Readonly<Record<string, PiAiModelOverride>>
   /** Route-level wire-compatibility switches, landing on each model whose protocol declares them; entries override per field. */
@@ -954,9 +956,8 @@ export function resolveRouteModels(
   const { provider } = request
   const defaults = catalogModels(provider)
   const providerBaseUrl = catalogProvider(provider)?.baseUrl
-  // An absent `models` key and an empty one are the same request: the config
-  // schema materializes `[]` for the absent case, and an empty catalog could
-  // serve no request anyway, so both mean "serve the installed catalog".
+  // A gateway-managed list is authoritative even when empty. Other profiles
+  // use the installed catalog when they do not configure models explicitly.
   const configured = request.models ?? []
   const overrides = request.modelOverrides ?? {}
   const modelErrors = new Map<string, string>()
@@ -987,10 +988,12 @@ export function resolveRouteModels(
   // An override becomes the catalog entry's configuration, so everything a
   // models entry may declare — capacities, efforts, compat — resolves through
   // the same path with the same diagnostics and request-default semantics.
-  const entries: readonly PiAiModelProfile[] = configured.length > 0
+  const entries: readonly PiAiModelProfile[] = configured.length > 0 || request.allowEmptyModels === true
     ? configured
     : [...defaults.values()].map(model => ({ id: model.id, ...overrides[model.id] }))
-  if (entries.length === 0) {
+  const awaitingModels = entries.length === 0 && request.allowEmptyModels === true
+    && request.api !== undefined && request.baseURL !== undefined
+  if (entries.length === 0 && !awaitingModels) {
     invalid(provider, 'resolves no models; the installed catalog does not describe this route, so its models'
       + ' must be listed in configuration')
   }
@@ -1071,6 +1074,8 @@ export function resolveRouteModels(
   // the route could ever read, which is a route that will not behave as written.
   for (const [field] of configuredCompatEntries(request.compat)) {
     const takers = compatProtocols(field)
+    // A provider awaiting discovery can validate against its declared protocol.
+    if (awaitingModels && request.api !== undefined && takers.includes(request.api)) continue
     if (serviceableModels.some(model => takers.includes(model.api))) continue
     invalid(provider, `sets compat "${field}", but no model on the route speaks a protocol that takes it;`
       + ` it exists on ${takers.join(', ')}`)

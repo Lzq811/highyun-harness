@@ -1,6 +1,6 @@
 import type { HighyunLoginError } from './types.ts'
 
-const DEFAULT_ORIGIN = 'http://192.168.1.127:25005'
+const DEFAULT_ORIGIN = 'http://192.168.1.132:25005'
 const EXPIRED = /Token失效|登录已失效|登录已过期|未授权，请重新登录/i
 
 export function resolveHighyunApi(environment: NodeJS.ProcessEnv) {
@@ -13,13 +13,13 @@ export function resolveHighyunApi(environment: NodeJS.ProcessEnv) {
   return { mode, origin: url.origin }
 }
 
-export function object(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ApiFailure('protocol')
+export function object(value: unknown, field?: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ApiFailure('protocol', field)
   return value as Record<string, unknown>
 }
 
-export function text(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') throw new ApiFailure('protocol')
+export function text(value: unknown, field?: string): string {
+  if (typeof value !== 'string' || value.trim() === '') throw new ApiFailure('protocol', field)
   return value
 }
 
@@ -52,10 +52,12 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
       throw new ApiFailure(timeout.aborted ? 'timeout' : options.signal.aborted ? 'expired' : 'network')
     }
     let payload: Record<string, unknown>
+    let invalidBody = false
     try { payload = object(await response.json()) }
     catch {
       if (timeout.aborted) throw new ApiFailure('timeout')
       if (options.signal.aborted) throw new ApiFailure('expired')
+      invalidBody = true
       payload = {}
     }
     const rawMessage = payload.message
@@ -70,8 +72,9 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
       throw new ApiFailure('expired')
     }
     if (!response.ok || unauthorized) throw new ApiFailure('rejected', message)
+    if (invalidBody) throw new ApiFailure('protocol', 'response JSON')
     if (payload.code !== 200 && payload.code !== '200') {
-      if (typeof payload.code !== 'number' && typeof payload.code !== 'string') throw new ApiFailure('protocol')
+      if (typeof payload.code !== 'number' && typeof payload.code !== 'string') throw new ApiFailure('protocol', 'code')
       throw new ApiFailure('rejected', message)
     }
     return payload.data

@@ -5,6 +5,8 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../credentials/credentials" },
+    { "path": "../../llm/llm" },
+    { "path": "../../settings/settings" },
     { "path": "../../typert/protocol" }
   ]
 }

@@ -312,10 +312,14 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
   return compareNames(a.name, b.name)
 }
 
+const DEFAULT_HARNESS_IDENTITY = 'You are an AI agent powered by DeepSeek Harness.'
+
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the harness identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
+  /** Literal opening text identifying the application, independent of the selected model. */
+  harnessIdentity?: string
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
   /**
@@ -489,6 +493,7 @@ export class SystemPrompt extends Service {
   static inject = ['sessionProjections']
   static Config: z<Config> = z.object({
     includeHarnessIdentity: z.boolean().default(true),
+    harnessIdentity: z.string().default(DEFAULT_HARNESS_IDENTITY),
     includeRuntimeContext: z.boolean().default(true),
     personaPrefix: z.string().default(''),
     personaSuffix: z.string().default(''),
@@ -516,7 +521,8 @@ export class SystemPrompt extends Service {
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),
-        text: 'You are an AI agent powered by DeepSeek Harness.',
+        interpolate: false,
+        text: config.harnessIdentity ?? DEFAULT_HARNESS_IDENTITY,
       })
     }
     this.section({
