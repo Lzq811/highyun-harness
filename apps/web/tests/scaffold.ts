@@ -308,6 +308,8 @@ export interface WebScaffold {
 export interface LaunchOptions {
   /** Override the developer-tools preference; omitted uses the shipped default. */
   developerTools?: boolean
+  /** Keep the shipped read-only model settings policy instead of enabling editor fixtures. */
+  useShippedModelSettings?: true
   /** Enable the real Open In rows with deterministic launch-environment facts. */
   openInAppEnvironment?: LaunchEnvironmentSnapshot
   /** Keep the shipped personalized recommendation rows, whose two card skills enter the model-visible skill catalog. */
@@ -595,6 +597,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     ...options.profile?.hmr === false ? [{ id: 'hmr', disabled: true }] : [],
     { id: 'session-log-deepseek', config: { enabled: false } },
     { id: 'ui-plugin-manager', config: { registryProbeEnabled: false } },
+    ...options.useShippedModelSettings ? [] : [{ id: 'ui-settings-models', config: { allowModelEditing: true } }],
     ...mode === 'record' || options.deepSeekMissingCredential === true
       ? []
       : [{ id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'deepseek-v4-flash' } }],

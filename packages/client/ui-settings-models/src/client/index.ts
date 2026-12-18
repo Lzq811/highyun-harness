@@ -101,6 +101,10 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   const injected = (): ModelsSectionInjected => ({
     controller,
     hooks: { snapshot: controller.store },
+    modelEditing: {
+      getSnapshot: () => config.allowModelEditing?.get() ?? true,
+      subscribe: listener => config.allowModelEditing?.subscribe(listener) ?? (() => {}),
+    },
     operations,
     schema,
     t,

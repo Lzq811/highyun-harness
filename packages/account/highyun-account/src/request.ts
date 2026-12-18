@@ -1,6 +1,6 @@
 import type { HighyunLoginError } from './types.ts'
 
-const DEFAULT_ORIGIN = 'http://192.168.1.132:25005'
+const DEFAULT_ORIGIN = 'https://test.ai.highyun.net'
 const EXPIRED = /Token失效|登录已失效|登录已过期|未授权，请重新登录/i
 
 export function resolveHighyunApi(environment: NodeJS.ProcessEnv) {
@@ -58,7 +58,7 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
     }
     let response: Response
     try {
-      response = await send(new URL(path, origin), { method: 'POST', headers, body: JSON.stringify(requestBody), signal, redirect: 'error' })
+      response = await send(new URL(`/admin${path}`, origin), { method: 'POST', headers, body: JSON.stringify(requestBody), signal, redirect: 'error' })
     } catch {
       throw new ApiFailure(timeout.aborted ? 'timeout' : options.signal.aborted ? 'expired' : 'network')
     }

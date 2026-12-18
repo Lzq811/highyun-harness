@@ -23,7 +23,7 @@
  * post-apply reload.
  */
 
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -49,6 +49,8 @@ export interface ModelsSectionInjected {
   }
   /** The Host operations the section and its cards invoke. */
   operations: ModelsOperations
+  /** Deployment policy for provider changes in this section. */
+  modelEditing?: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
   /** Settings schema and immutable path callbacks. */
   schema: SettingsSchemaOperations
   /** Section copy. */
@@ -117,7 +119,7 @@ interface CatalogDraft {
 /** Values that vary around the shared provider-editor rendering. */
 interface ProviderEditorRenderProps extends Pick<
   ProviderEditorProps,
-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle'
+  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle' | 'modelSelectionOnly'
 > {
   target: EditorTarget
   row: ProviderRow
@@ -283,16 +285,29 @@ export function providerCopy(template: string, target: ProviderIdentity): string
  * @returns the section, or null while the shell has not injected yet.
  */
 export function ModelsSection(props: ModelsSectionProps): ReactNode {
-  const { controller, useSnapshot, operations, schema, t, renderSlot } = props
+  const { controller, useSnapshot, modelEditing, operations, schema, t, renderSlot } = props
   if (
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return (
+    <Loaded
+      injected={{ controller, useSnapshot, operations, schema, t }}
+      modelEditing={modelEditing ?? defaultModelEditing}
+      renderSlot={renderSlot}
+    />
+  )
 }
 
-function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
+const defaultModelEditing = { subscribe: () => () => {}, getSnapshot: () => true }
+
+function Loaded({ injected, modelEditing, renderSlot }: {
+  injected: ModelsSectionFace
+  modelEditing: NonNullable<ModelsSectionInjected['modelEditing']>
+  renderSlot: ModelsRenderSlot
+}): ReactNode {
   const { controller, operations, schema, t } = injected
+  const allowModelEditing = useSyncExternalStore(modelEditing.subscribe, modelEditing.getSnapshot, modelEditing.getSnapshot)
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
     ? { ...row, entry: { ...row.entry, displayName: t('deepSeekAccount') } } : row) }
@@ -372,7 +387,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
 
   const confirmDelete = useCallback((): void => {
     /* v8 ignore next -- the action only renders with a target and is disabled while a deletion is pending */
-    if (deleteTarget === undefined || deleting) return
+    if (!allowModelEditing || deleteTarget === undefined || deleting) return
     setDeleting(true)
     setDeleteFailure(undefined)
     void removeProviderProfile(operations, controller, deleteTarget)
@@ -384,7 +399,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         setDeleteTarget(undefined)
       })
       .finally(() => { setDeleting(false) })
-  }, [controller, deleteTarget, deleting, operations])
+  }, [allowModelEditing, controller, deleteTarget, deleting, operations])
 
   // The saved provider as the directory currently names it. The route id is
   // what the apply cannot change, so it is what the notice is keyed by; a row
@@ -490,7 +505,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           const error = row.entry.error === undefined
             ? null
             : <p role="alert" className={styles['error']}>{row.entry.error}</p>
-          if (needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) {
+          const managedGateway = row.adapterNs === PI_AI_ADAPTER_NS && row.apiKeyEnv === 'GOAI_GATEWAY_TOKEN'
+          const canEdit = allowModelEditing || managedGateway
+          if (allowModelEditing && !managedGateway && needsSetup(row, anyUsable) && !dismissedSetup.has(row.entry.provider)) {
             // First-run posture: the provider exists but has no key — the
             // setup card IS its presence on the page, until the user closes it.
             return (
@@ -514,7 +531,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
               </li>
             )
           }
-          const open = !addOpen && editing?.provider === row.entry.provider
+          const open = canEdit && !addOpen && editing?.provider === row.entry.provider
           const credentialConfigured = row.credential?.configured === true
           const credentialMissing = !credentialConfigured
             && row.apiKeyEnv !== undefined
@@ -565,7 +582,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 <span className={styles['rowActions']}>
                   {/* The account catalog comes from the account listing; its model overrides live in cordis.patch.yml.
                       An open card is dismissed by its own Cancel. */}
-                  {row.entry.provider === 'deepseek-account' || open
+                  {!canEdit || row.entry.provider === 'deepseek-account' || open
                     ? null
                     : (
                       <button
@@ -586,7 +603,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                         {t('edit')}
                       </button>
                     )}
-                  {row.removable
+                  {allowModelEditing && !managedGateway && row.removable
                     ? (
                       <button
                         type="button"
@@ -626,6 +643,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   operations,
                   t,
                   hideTitle: true,
+                  modelSelectionOnly: managedGateway,
                   readOnly: !state.writable,
                   onClose: (changed) => { closeEditor(changed, target) },
                 })
@@ -635,7 +653,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         })}
       </ul>
       <div className={styles['addBlock']}>
-        {addOpen
+        {allowModelEditing && addOpen
           && (
             <div className={styles['addCard']}>
               <div className={styles['addModes']}>
@@ -743,7 +761,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 )}
             </div>
           )}
-        {!addOpen && (catalogOffered || customOffered) && (
+        {allowModelEditing && !addOpen && (catalogOffered || customOffered) && (
           // One entry for both ways to gain a provider; the card behind it
           // splits them. Full width, so it lines up with the rows above.
           <div className={styles['addActions']}>
@@ -770,7 +788,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       </div>
       {renderSlot('settings.models.footer', {})}
       <Modal
-        open={deleteTarget !== undefined}
+        open={allowModelEditing && deleteTarget !== undefined}
         onClose={closeDelete}
         title={deleteTarget === undefined ? '' : providerCopy(t('deleteTitle'), deleteTarget)}
         closeLabel={t('close')}

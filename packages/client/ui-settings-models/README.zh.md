@@ -92,6 +92,8 @@ Models 页面包含 **DeepSeek 账号**（`deepseek-account`，英文为 **DeepS
 首次配置将标题和说明紧密成组，再以较大间距分隔密钥字段和操作区。
 
 <a id="understand-the-implementation"></a>
+部署可以设 `allowModelEditing: false`，隐藏提供商的配置、新增、编辑和删除控件。使用 `GOAI_GATEWAY_TOKEN` 的高云网关是例外：可从网关返回的模型中选择，但不能修改密钥或连接配置。这些控件不改变 Host 的设置权限。
+
 ## 理解实现
 
 <details>

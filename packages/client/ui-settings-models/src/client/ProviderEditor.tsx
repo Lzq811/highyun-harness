@@ -102,6 +102,8 @@ export interface ProviderEditorProps {
   readOnly: boolean
   /** Render only the credential field and actions, without provider settings. */
   credentialOnly?: boolean
+  /** Select models from a managed provider without changing its connection or credential. */
+  modelSelectionOnly?: boolean
   /** Require a newly entered credential before this editor can submit. */
   credentialRequired?: boolean
   /** Give the credential field initial focus when this editor mounts. */
@@ -330,6 +332,15 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
    */
   const applyOnce = async (): Promise<string | undefined> => {
     const ns = namespace.ns
+    if (props.modelSelectionOnly === true) {
+      const models = schema.getPath(draft, ['models']) ?? schema.getPath(fallback, ['models'])
+      if (!Array.isArray(models) || models.length === 0) return undefined
+      const ops = pathOps(settingsPath, { models: schema.getPath(committedOriginal, ['models']) }, { models })
+      if (ops.length === 0) return undefined
+      const written = await operations.writeSettings(ns, ops, expectedRevision)
+      if (written.kind !== 'written') return written.kind === 'conflict' ? t('conflict') : written.message
+      return undefined
+    }
     // Removing a catalog route's conventional reference restores native auth.
     // Other aliases and custom routes keep their named environment fallback.
     const profileDraft = clearsDerivedRef ? schema.deletePath(draft, ['apiKeyEnv']) : draft
@@ -401,6 +412,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   }
 
   const onCancel = useCallback((): void => { onClose(false) }, [onClose])
+  const changeSelectedModels = useCallback((models: Record<string, unknown>[]): void => {
+    setDraft(current => schema.setPath(current, ['models'], models))
+  }, [schema])
 
   const endpointEnv = props.baseURLEnv ?? []
   // A named reference is the only credential the adapter reads for this
@@ -688,14 +702,28 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               : null}
           </div>
         )}
-      {layout === 'unknown'
-        ? <p className={styles['advancedHint']}>{`${t('advancedHint')} (${namespace.ns})`}</p>
-        : curatedFields(layout)}
+      {props.modelSelectionOnly === true
+        ? (
+          <ModelListEditor
+            models={modelDrafts(schema.getPath(draft, ['models']) ?? schema.getPath(fallback, ['models']))}
+            selectionOnly
+            probe={probe}
+            operations={operations}
+            attempt={refused.attempt}
+            t={t}
+            disabled={disabled}
+            onChange={changeSelectedModels}
+            onBusyChange={setListBusy}
+          />
+        )
+        : layout === 'unknown'
+          ? <p className={styles['advancedHint']}>{`${t('advancedHint')} (${namespace.ns})`}</p>
+          : curatedFields(layout)}
       <EditorFooter
         t={t}
         busy={busy}
         sticky={props.credentialOnly !== true}
-        submitDisabled={disabled || layout === 'unknown'
+        submitDisabled={disabled || layout === 'unknown' || (props.modelSelectionOnly === true && listBusy)
           || (props.credentialRequired === true && keyValue.length === 0)}
         submitLabelKey={props.submitLabelKey ?? 'apply'}
         submitBusyLabelKey={props.submitBusyLabelKey ?? 'applying'}

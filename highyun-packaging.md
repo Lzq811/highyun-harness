@@ -15,14 +15,18 @@ Web、macOS 与 Windows PC 共用 Host 请求配置。`pnpm run dev:web` 和 `pn
 | 环境变量 | 作用 | 默认值 |
 | --- | --- | --- |
 | `HIGHYUN_API_ENV` | 显式选 `dev` 或 `prod` | 由启动方式决定 |
-| `HIGHYUN_API_BASE_URL_DEV` | 开发环境 API 地址 | `http://192.168.1.132:25005` |
-| `HIGHYUN_API_BASE_URL_PROD` | 生产环境 API 地址 | `http://192.168.1.132:25005` |
+| `HIGHYUN_API_BASE_URL_DEV` | 开发环境 API 地址 | `https://test.ai.highyun.net` |
+| `HIGHYUN_API_BASE_URL_PROD` | 生产环境 API 地址 | `https://test.ai.highyun.net` |
 
-变量设在启动 Web Host 或桌面应用的进程环境中，修改后重启。Web 由部署机器连接登录服务，桌面由本机 Host 连接；三端都不会从浏览器直接请求上游。当前 HTTP 地址只用于受控内网联调，实际生产发布前应覆盖为 HTTPS 地址。
+变量设在启动 Web Host 或桌面应用的进程环境中，修改后重启。Web 由部署机器连接登录服务，桌面由本机 Host 连接；三端都不会从浏览器直接请求上游。开发和生产默认使用同一个 HTTPS 地址，显式设置的环境变量优先。
 
-Host 向 `/harness/login` 和 `/harness/login/org` 提交请求时，将 `password` 按 UTF-8 转为标准 Base64。Base64 是编码，不替代 HTTPS 的传输加密。
+Host 使用 `/admin/harness/login`、`/admin/harness/login/org` 和 `/admin/harness/logout`。登录请求将 `password` 按 UTF-8 转为标准 Base64。Base64 是编码，不替代 HTTPS 的传输加密。
+
+高云网关的模型列表和对话分别使用 `/admin/harness/v1/models` 和 `/admin/harness/v1/chat/completions`。登录响应中的旧网关基址 `/harness/v1` 会自动加上 `/admin`；已经保存旧基址的用户需要重新登录以刷新配置。
 
 登录接口完成身份验证后必须返回 `data.gateway`。Host 每次登录都用本次返回的 `base_url` 和 `gateway_token` 请求 `GET {base_url}/models`，不读取登录响应里的 `gateway.models`，也不回退到上次的模型列表。请求成功后更新高云管理的提供方配置；网关返回空列表就清空模型，查询失败则提示重试且不保存本次登录。
+
+Highyun Harness 的「设置 → 模型」不允许新增或删除提供商。高云账号自动同步的提供商可以通过「获取可用模型」勾选要使用的模型，不能手动添加模型，也不能编辑 API Key 或连接配置。重新登录时会重新同步网关的模型列表。
 
 ## Web
 
@@ -75,7 +79,7 @@ location / {
 
 运行 `sudo nginx -t`，通过后再执行 `sudo systemctl reload nginx`（适用于 systemd Linux）。`--public-url` 只决定公告链接，`--trusted-host` 才允许浏览器以该域名访问；它们都不替代认证。首次访问使用启动时打印的完整 HTTPS 链接，由应用将 token 换成会话 Cookie。含 token 的 URL 和启动日志应视为凭据，不要贴到群聊或写入代理、网关的访问日志。建议将域名入口限制在 VPN 或受信网络内，只给可信操作者访问；服务能访问宿主机上运行用户有权访问的工作区，并执行工具。
 
-**上线检查：** 用启动链接打开页面，刷新后确认仍能进入，再发一条测试消息确认 API 和 WebSocket 都能工作。远程 HTTPS 域名不符合 DeepSeek 账号登录的回环 HTTP 回调要求，请在「设置 → 模型」里配置 API Key。长期运行时，用 `systemd` 等进程管理器托管服务，设置仓库为工作目录，并为服务用户配置 Node、pnpm 的可执行路径和固定 `DSH_HOME`。若需要部署到 `/ui/` 等子路径，代理还要剥离前缀并改写 Cookie 路径，见[上游反代指南](docs/user/guide/public-deployments.zh.md)。
+**上线检查：** 用启动链接打开页面，刷新后确认仍能进入。登录高云账号同步模型，再发一条测试消息确认 API 和 WebSocket 都能工作。长期运行时，用 `systemd` 等进程管理器托管服务，设置仓库为工作目录，并为服务用户配置 Node、pnpm 的可执行路径和固定 `DSH_HOME`。若需要部署到 `/ui/` 等子路径，代理还要剥离前缀并改写 Cookie 路径，见[上游反代指南](docs/user/guide/public-deployments.zh.md)。
 
 ## macOS
 

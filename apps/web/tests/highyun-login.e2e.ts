@@ -16,13 +16,16 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
   const calls: Array<{ path: string | undefined; body: unknown }> = []
   const logoutAuthorization: Array<string | undefined> = []
   const modelAuthorization: Array<string | undefined> = []
-  let listedModels = [{ id: 'gateway-model', name: 'Gateway Model' }]
+  let listedModels = [
+    { id: 'gateway-model', name: 'Gateway Model' },
+    { id: 'another-model', name: 'Another Model' },
+  ]
   let logoutCode = 500
   let mismatch = true
   let needsOrganization = true
   let holdOrganization: { received: () => void; release: Promise<void> } | undefined
   const upstream = createServer((request, response) => {
-    if (request.method === 'GET' && request.url === '/harness/v1/models') {
+    if (request.method === 'GET' && request.url === '/admin/harness/v1/models') {
       modelAuthorization.push(request.headers.authorization)
       response.setHeader('content-type', 'application/json')
       response.end(JSON.stringify({ data: listedModels }))
@@ -33,12 +36,12 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     request.on('end', () => {
       calls.push({ path: request.url, body: JSON.parse(body) as unknown })
       response.setHeader('content-type', 'application/json')
-      if (request.url === '/harness/login') {
+      if (request.url === '/admin/harness/login') {
         const data = needsOrganization ? { need_select_org: true, orgs } : {
           ...orgs[0], need_select_org: false, token: 'synthetic-test-token', mobile: '13900139000', is_top: 0, gateway,
         }
         response.end(JSON.stringify({ code: 200, data }))
-      } else if (request.url === '/harness/login/org') {
+      } else if (request.url === '/admin/harness/login/org') {
         const reply = (): void => { response.end(JSON.stringify({ code: 200, data: {
           ...orgs[0], org_id: mismatch ? 'wrong-org' : 'sample-org', need_select_org: false,
           token: 'synthetic-test-token', mobile: '13900139000', is_top: 0, gateway,
@@ -48,7 +51,7 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
           holdOrganization.received()
           void holdOrganization.release.then(reply)
         }
-      } else if (request.url === '/harness/logout') {
+      } else if (request.url === '/admin/harness/logout') {
         logoutAuthorization.push(request.headers.authorization)
         response.end(JSON.stringify({ code: logoutCode }))
       } else { response.statusCode = 404; response.end() }
@@ -64,7 +67,7 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
   let scaffold: Awaited<ReturnType<typeof launchWebScaffold>> | undefined
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
   try {
-    scaffold = await launchWebScaffold()
+    scaffold = await launchWebScaffold({ useShippedModelSettings: true })
     const key = credentialKey('highyun-account', 'default')
     const prodIssuer = `prod:http://127.0.0.1:${String(address.port)}`
     const prodSession = { ...orgs[0], mobile: '13900139000', is_top: 0, token: 'synthetic-prod-token' }
@@ -108,15 +111,34 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     const modelSettings = () => scaffold?.ctx.settings.describe().find(row => row.ns === 'llm-pi-ai')
     expect(modelSettings()?.user).toMatchObject({ providers: { goai: {
       displayName: 'GoAI', apiKeyEnv: 'GOAI_GATEWAY_TOKEN', api: 'openai-completions',
-      baseURL: `${upstreamOrigin}/harness/v1`, models: listedModels, streamIdleTimeoutMs: 600_000,
+      baseURL: `${upstreamOrigin}/admin/harness/v1`, models: listedModels, streamIdleTimeoutMs: 600_000,
       compat: { supportsUsageInStreaming: true },
     } } })
     expect(JSON.stringify(modelSettings())).not.toContain(gateway.gateway_token)
     expect(await scaffold.ctx.credentials.resolve(credentialRef(gateway.api_key_env))).toMatchObject({ value: gateway.gateway_token })
     expect(scaffold.ctx.llm.listConfigurableProviders()).toContainEqual(expect.objectContaining({ provider: 'goai', displayName: 'GoAI' }))
-    await scaffold.ctx.settings.mutate('llm-pi-ai', [
-      { op: 'set', path: ['providers', 'goai', 'models'], value: [{ id: 'manually-added-model' }] },
-    ])
+    await identity.click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings.getByRole('button', { name: 'Models', exact: true }).click()
+    await settings.getByRole('button', { name: 'Edit GoAI (goai)', exact: true }).click()
+    expect(await settings.getByRole('button', { name: 'Add model provider', exact: true }).count()).toBe(0)
+    expect(await settings.getByRole('button', { name: 'Delete GoAI (goai)', exact: true }).count()).toBe(0)
+    expect(await settings.getByRole('button', { name: 'Add model', exact: true }).count()).toBe(0)
+    expect(await settings.getByLabel('API key', { exact: true }).count()).toBe(0)
+    expect(await settings.getByLabel('Base URL', { exact: true }).count()).toBe(0)
+    await settings.getByRole('button', { name: 'Fetch available models', exact: true }).click()
+    const picker = page.getByRole('dialog', { name: 'Choose models', exact: true })
+    await picker.getByRole('checkbox', { name: 'another-model', exact: true }).uncheck()
+    await picker.getByRole('button', { name: 'Update list', exact: true }).click()
+    await settings.getByRole('button', { name: 'Apply', exact: true }).click()
+    await settings.getByRole('button', { name: 'Edit GoAI (goai)', exact: true }).waitFor()
+    expect(modelSettings()?.user).toMatchObject({ providers: { goai: {
+      apiKeyEnv: gateway.api_key_env,
+      baseURL: `${upstreamOrigin}/admin/harness/v1`,
+      models: [listedModels[0]],
+    } } })
+    expect(await scaffold.ctx.credentials.resolve(credentialRef(gateway.api_key_env))).toMatchObject({ value: gateway.gateway_token })
     await page.reload()
     await identity.click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
@@ -135,9 +157,8 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     await submitCredentials()
     await identity.click()
     expect(modelSettings()?.user).toMatchObject({ providers: { goai: { models: [] } } })
-    expect(modelAuthorization).toEqual(['Bearer synthetic-gateway-key', 'Bearer synthetic-refreshed-gateway-key'])
+    expect(modelAuthorization).toEqual(['Bearer synthetic-gateway-key', 'Bearer synthetic-gateway-key', 'Bearer synthetic-refreshed-gateway-key'])
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
     await settings.getByRole('button', { name: 'Account', exact: true }).click()
     const account = settings.getByRole('region', { name: 'Account', exact: true })
     await account.getByText('Test Organization', { exact: true }).waitFor()
@@ -152,14 +173,14 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     await loginPage.waitFor({ state: 'hidden' })
     await accountMenu.waitFor()
     expect(calls).toEqual([
-      { path: '/harness/login', body: { mobile: '13900139000', password: ' test password ' } },
+      { path: '/admin/harness/login', body: { mobile: '13900139000', password: 'IHRlc3QgcGFzc3dvcmQg' } },
       ...Array.from({ length: 2 }, () => ({
-        path: '/harness/login/org', body: { mobile: '13900139000', password: ' test password ', org_id: 'sample-org' },
+        path: '/admin/harness/login/org', body: { mobile: '13900139000', password: 'IHRlc3QgcGFzc3dvcmQg', org_id: 'sample-org' },
       })),
-      { path: '/harness/logout', body: {} },
-      { path: '/harness/logout', body: {} },
-      { path: '/harness/login', body: { mobile: '13900139000', password: ' test password ' } },
-      { path: '/harness/logout', body: {} },
+      { path: '/admin/harness/logout', body: {} },
+      { path: '/admin/harness/logout', body: {} },
+      { path: '/admin/harness/login', body: { mobile: '13900139000', password: 'IHRlc3QgcGFzc3dvcmQg' } },
+      { path: '/admin/harness/logout', body: {} },
     ])
     expect(logoutAuthorization).toEqual(Array(3).fill('Bearer synthetic-test-token'))
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('synthetic-test-token')

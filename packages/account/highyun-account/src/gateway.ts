@@ -18,6 +18,9 @@ export function parseLoginGateway(value: unknown) {
   if (url === null || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new ApiFailure('protocol', 'data.gateway.base_url')
   }
+  if (url.pathname === '/harness/v1' || url.pathname === '/harness/v1/') {
+    url.pathname = `/admin${url.pathname}`
+  }
   const token = text(row.gateway_token, 'data.gateway.gateway_token').trim()
   if (/[\r\n]/u.test(token)) throw new ApiFailure('protocol', 'data.gateway.gateway_token')
   const timeout = row.stream_idle_timeout_ms

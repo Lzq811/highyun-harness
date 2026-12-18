@@ -23,7 +23,7 @@ describe('HighYun login gateway', () => {
         displayName: 'GoAI',
         apiKeyEnv: 'GOAI_GATEWAY_TOKEN',
         api: 'openai-completions',
-        baseURL: 'https://gateway.example.test/harness/v1',
+        baseURL: 'https://gateway.example.test/admin/harness/v1',
         allowEmptyModels: true,
         streamIdleTimeoutMs: 600_000,
         compat: { supportsUsageInStreaming: true },
@@ -33,7 +33,16 @@ describe('HighYun login gateway', () => {
 
   it('accepts a plain HTTP endpoint so intranet gateways can sign in', () => {
     const value = parseLoginGateway({ ...gateway, base_url: 'http://192.168.1.132:25005/harness/v1' })
-    expect(value.profile.baseURL).toBe('http://192.168.1.132:25005/harness/v1')
+    expect(value.profile.baseURL).toBe('http://192.168.1.132:25005/admin/harness/v1')
+  })
+
+  it.each([
+    ['/harness/v1/', '/admin/harness/v1/'],
+    ['/admin/harness/v1', '/admin/harness/v1'],
+    ['/custom/v1', '/custom/v1'],
+  ])('normalizes gateway path %s to %s', (path, expected) => {
+    const value = parseLoginGateway({ ...gateway, base_url: `https://gateway.example.test${path}` })
+    expect(value.profile.baseURL).toBe(`https://gateway.example.test${expected}`)
   })
 
   it('writes settings under the exact route returned by login and stores the key separately', async () => {

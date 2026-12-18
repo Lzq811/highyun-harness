@@ -75,6 +75,8 @@ export interface ProbeTarget {
 export interface ModelListEditorProps {
   /** The rows as currently drafted. */
   models: readonly ModelDraft[]
+  /** Allow changes only through the endpoint's model picker. */
+  selectionOnly?: boolean
   /** Installed provider whose catalog supplies defaults without endpoint I/O. */
   catalogProvider?: string | undefined
   /**
@@ -354,7 +356,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     .map(adopt)
   // An empty list serves the whole catalog, so emptying a non-empty list
   // would restore every model instead of removing the unchecked ones.
-  const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0
+  const emptiesList = (props.selectionOnly === true || models.length > 0) && keptRows.length === 0 && addedRows.length === 0
 
   const adoptPicked = useCallback((): void => {
     onChange([...keptRows, ...addedRows])
@@ -438,38 +440,50 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       {models.length === 0 && catalogProvider !== undefined
         ? <p className={styles['modelEmpty']}>{t('modelsInherited')}</p>
         : null}
-      <AnimatedRows className={styles['modelList'] as string} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
-        {rowState.rows.map(({ model, key, expanded, order, marked }, index) => (
-          <ModelRowItem
-            key={key}
-            index={index}
-            model={model}
-            rowKey={key}
-            order={order}
-            expanded={expanded}
-            failures={shownFailures(marked, failures[index] as ModelRowFailures)}
-            inputFallback={inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput}
-            inputLoading={catalogProvider !== undefined && catalog === undefined}
-            reasoningLevels={props.reasoningLevels}
-            reasoningLevelsOnly={props.reasoningLevelsOnly}
+      {props.selectionOnly === true ? (
+        <ul className={styles['candidateList']}>
+          {models.map(model => (
+            <li key={textOf(model, 'id')} className={styles['candidate']}>
+              <span className={styles['candidateId']}>{textOf(model, 'id')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <AnimatedRows className={styles['modelList'] as string} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
+            {rowState.rows.map(({ model, key, expanded, order, marked }, index) => (
+              <ModelRowItem
+                key={key}
+                index={index}
+                model={model}
+                rowKey={key}
+                order={order}
+                expanded={expanded}
+                failures={shownFailures(marked, failures[index] as ModelRowFailures)}
+                inputFallback={inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput}
+                inputLoading={catalogProvider !== undefined && catalog === undefined}
+                reasoningLevels={props.reasoningLevels}
+                reasoningLevelsOnly={props.reasoningLevelsOnly}
+                disabled={disabled}
+                t={t}
+                models={models}
+                onChange={onChange}
+                patch={patch}
+                rowState={rowState}
+              />
+            ))}
+          </AnimatedRows>
+          <button
+            type="button"
+            className={styles['addModelButton']}
             disabled={disabled}
-            t={t}
-            models={models}
-            onChange={onChange}
-            patch={patch}
-            rowState={rowState}
-          />
-        ))}
-      </AnimatedRows>
-      <button
-        type="button"
-        className={styles['addModelButton']}
-        disabled={disabled}
-        onClick={() => { onChange([...models, { id: '' }]) }}
-      >
-        <IconPlusOutlineRegular size={14} />
-        {t('addModel')}
-      </button>
+            onClick={() => { onChange([...models, { id: '' }]) }}
+          >
+            <IconPlusOutlineRegular size={14} />
+            {t('addModel')}
+          </button>
+        </>
+      )}
       <Modal
         open={candidates !== undefined}
         onClose={closePicker}

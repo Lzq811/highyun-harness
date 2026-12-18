@@ -5,8 +5,8 @@ const signal = new AbortController().signal
 
 describe('HighYun upstream transport', () => {
   it('selects the runtime environment independently of the build profile', () => {
-    expect(resolveHighyunApi({ DSH_CLIENT_BUILD_PROFILE: 'local' })).toEqual({ mode: 'prod', origin: 'http://192.168.1.132:25005' })
-    expect(resolveHighyunApi({ HIGHYUN_API_ENV: 'dev' })).toEqual({ mode: 'dev', origin: 'http://192.168.1.132:25005' })
+    expect(resolveHighyunApi({ DSH_CLIENT_BUILD_PROFILE: 'local' })).toEqual({ mode: 'prod', origin: 'https://test.ai.highyun.net' })
+    expect(resolveHighyunApi({ HIGHYUN_API_ENV: 'dev' })).toEqual({ mode: 'dev', origin: 'https://test.ai.highyun.net' })
     expect(resolveHighyunApi({
       HIGHYUN_API_ENV: 'dev', HIGHYUN_API_BASE_URL_DEV: 'https://dev.example.test/',
       HIGHYUN_API_BASE_URL_PROD: 'https://prod.example.test',
@@ -21,7 +21,7 @@ describe('HighYun upstream transport', () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       await expect(call(path, body, { signal })).resolves.toEqual({ need_select_org: true })
       const [url, request] = send.mock.calls[attempt]!
-      expect(String(url)).toBe(`https://example.test${path}`)
+      expect(String(url)).toBe(`https://example.test/admin${path}`)
       expect(Object.fromEntries(new Headers(request?.headers))).toEqual({ 'content-type': 'application/json' })
       expect(request?.body).toBe(JSON.stringify({ ...body, password: 'IHRlc3Qg5a+G56CBIA==' }))
       expect(request?.redirect).toBe('error')
@@ -38,7 +38,7 @@ describe('HighYun upstream transport', () => {
     await expect(call('/harness/logout', {}, { signal, invalidate, token: 'fake-token' })).rejects.toMatchObject({ code: 'expired' })
     expect(invalidate).toHaveBeenCalledExactlyOnceWith('fake-token')
     const [url, request] = send.mock.calls[1]!
-    expect(String(url)).toBe('https://example.test/harness/logout')
+    expect(String(url)).toBe('https://example.test/admin/harness/logout')
     expect(request?.method).toBe('POST')
     expect(request?.body).toBe('{}')
     const headers = new Headers(request?.headers)

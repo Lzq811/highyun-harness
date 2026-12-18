@@ -92,6 +92,8 @@ The Models page includes **DeepSeek Account** (`deepseek-account`, **DeepSeek è´
 Onboarding groups its title and explanation closely, then separates credential fields and the action row with larger gaps.
 
 <a id="understand-the-implementation"></a>
+Deployments can set `allowModelEditing: false` to hide provider setup, add, edit, and delete controls. The Highyun gateway identified by `GOAI_GATEWAY_TOKEN` is the exception: its editor only selects models reported by the gateway and cannot change credentials or connection settings. These controls do not change Host settings permissions.
+
 ## Understand the implementation
 
 <details>
