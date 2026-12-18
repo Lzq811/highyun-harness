@@ -20,6 +20,8 @@ Web、macOS 与 Windows PC 共用 Host 请求配置。`pnpm run dev:web` 和 `pn
 
 变量设在启动 Web Host 或桌面应用的进程环境中，修改后重启。Web 由部署机器连接登录服务，桌面由本机 Host 连接；三端都不会从浏览器直接请求上游。当前 HTTP 地址只用于受控内网联调，实际生产发布前应覆盖为 HTTPS 地址。
 
+Host 向 `/harness/login` 和 `/harness/login/org` 提交请求时，将 `password` 按 UTF-8 转为标准 Base64。Base64 是编码，不替代 HTTPS 的传输加密。
+
 登录接口完成身份验证后必须返回 `data.gateway`。Host 每次登录都用本次返回的 `base_url` 和 `gateway_token` 请求 `GET {base_url}/models`，不读取登录响应里的 `gateway.models`，也不回退到上次的模型列表。请求成功后更新高云管理的提供方配置；网关返回空列表就清空模型，查询失败则提示重试且不保存本次登录。
 
 ## Web
@@ -169,3 +171,73 @@ git ls-remote https://codeup.aliyun.com/68b9246194fa1f53c814dc9c/frontend/highyu
 git push https://github.com/Lzq811/highyun-harness.git master
 git push https://codeup.aliyun.com/68b9246194fa1f53c814dc9c/frontend/highyun-harness.git master
 ```
+
+### 版本更新描述
+
+HighYun Harness 的 Web、macOS 和 Windows 使用同一个产品版本，从同一个高云源码提交构建。Web 通过服务器部署更新；桌面端通过安装包更新。同步 GitHub / Codeup 或从 DeepSeek 同步 fork，只会更新源码，不会给用户推送新版。
+
+#### 更新版本号指令
+
+在 `highyun-harness` 仓库根目录执行。确认待发布改动已提交、工作区干净后，将 `0.2.3` 换成确认过的目标版本：
+
+```sh
+git status --short --branch
+pnpm run release:dsh 0.2.3 --dry-run
+pnpm run release:dsh 0.2.3
+git log -1 --oneline
+```
+
+先用 `--dry-run` 预览，确认后再执行不带该参数的命令。正式升版会统一更新相关 `package.json` 和 `pnpm-lock.yaml`，并创建本地 Git 提交；不会推送、打包或发布。
+
+#### 1. 同步上游并确定版本 -- 手动操作
+
+1. 先把 DeepSeek 的更新合入高云集成分支，在该分支处理冲突。重点确认高云登录、网关模型、品牌和桌面更新配置没有被上游改回去。不要用上游提交直接覆盖高云 `master`。
+2. 记下 DeepSeek 上游版本或标签及其 commit SHA。高云版本可以沿用上游版本作为起点，但不必始终相同。例如，基于上游 `0.2.3` 的高云版只修了高云登录，可以发高云 `0.2.4`，上游基线仍记为 `0.2.3` 对应的提交。
+3. 发布前确定完整版本号。正式版用 `X.Y.Z`，候选版可用 `X.Y.Z-rc.1`。同步上游后，如果上游版本号低于或等于已经发布的高云版本，不要拿它直接发版。新版本必须高于目标用户已安装的版本；不复用已发布版本号来覆盖不同内容。
+4. 按[更新版本号指令](#更新版本号指令)统一升版，不要单独修改某一端的 `package.json`。
+
+待版本提交进入发布分支后，记录用于构建的完整 SHA，可用 `dsh-v<版本>` 标签定位源码。现有桌面生产发布流程另用 `desktop-v<版本>` 记录实际发布的构建。建议每版保留：高云版本、上游版本或标签、上游 SHA、高云构建 SHA、各端产物及校验值、变更说明和回退目标。
+
+#### 2. Web：构建并切换服务器版本
+
+在服务器的新版发布目录中，检出已确认的高云发布提交，安装锁定依赖并构建：
+
+```sh
+git rev-parse HEAD
+pnpm install --frozen-lockfile
+DSH_GATE_CONCURRENCY=1 pnpm run build:artifacts --profile local
+```
+
+构建成功后，将现有服务的工作目录切换到新版，再按 [Web 部署说明](#部署到服务器)重启 Node Host。继续使用相同的持久化 `DSH_HOME`，保留上一版发布目录；不要只替换 `apps/web/dist/`，Web 客户端还依赖同版 Host 和动态插件。上线后验证高云登录、组织选择、模型列表、消息收发和 WebSocket。出现故障可切回上一版目录并重启；如涉及数据迁移，先确认旧版兼容性，必要时按备份恢复预案处理。
+
+#### 3. 桌面端：当前无签名，手动安装
+
+没有 Developer ID、Apple 公证或 Windows 代码签名时，使用本地测试包。各平台从同一个高云提交构建；macOS 两条命令按目标架构选择，Windows 命令在 Windows x64 机器执行：
+
+```sh
+pnpm run package:desktop:mac:arm64:unsigned
+pnpm run package:desktop:mac:x64:unsigned
+pnpm run package:desktop:win:x64:unsigned
+```
+
+macOS 下载 `.dmg`，Windows 下载 NSIS `.exe`。这些包不带现有普通应用内更新配置，发新版时由用户退出旧应用后手动覆盖安装。先在目标设备实测旧版到新版，核对应用标识、安装位置、历史会话和设置；不要为安装而关闭系统安全保护。用 `--check` 可以先检查打包条件，但不会生成安装包。
+
+#### 4. 桌面端：具备签名后启用应用内更新
+
+1. 先接管更新源。当前生产域名仍是 `https://download.deepseek.com`；须让[打包内置地址](apps/desktop-publisher/src/desktop-auto-update-environment.mjs)和[发布配置校验](apps/desktop-publisher/src/desktop-publish-config.ts)统一使用高云自己的 HTTPS 下载域名，同时配置存储、签名凭据和对应环境的强更策略地址。**仅更换上传地址不会改变已安装客户端的更新源。**
+2. macOS 正式包需要 Developer ID 签名和 Apple 公证，Windows 正式包需要代码签名。先手动分发一版接入高云更新源的签名包，再发布一个更高版本，验证应用内升级。已安装的无签名测试包不能自动切换到这条链路。
+3. 产品版本、部署环境和更新渠道独立管理。`test` / `production` 选择环境，`stable` / `develop` / `nightly` 选择更新人群。高云普通用户的 `stable` 建议只发布已验收的正式版。测试构建可传 `--build-version`，例如产品基线 `0.2.3-rc.1` 对应 `0.2.3-rc.1.20261218.1`；同一组升级测试沿用 `DOWNLOAD_TEST_RELEASE_ID`。正式发布按产品版本打包，不传 `--build-version`。打包前先确认最终版本。
+
+以下是仓库现有入口，**仅在高云更新源、签名和发布环境配置完成后**，在对应目标平台执行配对命令。打包和上传是两个步骤，上传前先验收产物：
+
+| 构建目标 | 签名打包 | 发布更新产物和清单 |
+| --- | --- | --- |
+| macOS Apple Silicon | `pnpm run package:desktop:mac:arm64` | `pnpm run upload:mac:arm64` |
+| macOS Intel | `pnpm run package:desktop:mac:x64` | `pnpm run upload:mac:x64` |
+| Windows x64 | `pnpm run package:desktop:win:x64` | `pnpm run upload:win:x64` |
+
+macOS 首次安装用 `.dmg`、应用内更新用 `.zip`；Windows 首次安装和应用内更新都用 `.exe`。发布时先上传版本化文件和对应的 `blockmap`，再更新渠道 YAML（如 `stable-mac.yml`、`stable.yml`）。`upload:latest:*` 只更新官网固定下载地址，不会通知已安装客户端。验证用户能检查更新、下载并确认安装重启，再按 `10% → 30% → 100%` 放量。强更策略 `/api/v0/check_client_update` 独立于更新清单，建议在普通升级稳定后再启用强制拦截。
+
+如果发现问题，可恢复上一版渠道清单，阻止更多旧客户端升级。已经安装问题版的客户端不会自动降级，应发布版本号更高的修正版。保留旧安装包、原更新清单和发布记录，便于核对远端并回退。
+
+参考：[桌面版本规则](apps/desktop/packaging/README.zh.md#release-versions) · [桌面发布脚本](apps/desktop/publishing/README.zh.md#publish-feeds) · [CI 放量与回退](apps/desktop/publishing/ci/README.zh.md#rollout-and-website-publication)

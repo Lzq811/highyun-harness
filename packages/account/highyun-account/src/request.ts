@@ -34,6 +34,13 @@ interface RequestOptions {
   readonly invalidate?: (token: string) => Promise<void>
 }
 
+/**
+ * Create an upstream request sender that accepts raw login passwords and encodes them as UTF-8 Base64.
+ * @param origin Upstream API origin.
+ * @param send Fetch implementation.
+ * @param timeoutMs Request timeout in milliseconds.
+ * @returns The upstream request sender.
+ */
 export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 15_000) {
   return async (path: AccountPath, body: Record<string, string>, options: RequestOptions): Promise<unknown> => {
     const timeout = AbortSignal.timeout(timeoutMs)
@@ -45,9 +52,13 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
       headers.set('token', token)
       headers.set('Authorization', `Bearer ${token}`)
     }
+    let requestBody = body
+    if (path !== '/harness/logout' && body.password !== undefined) {
+      requestBody = { ...body, password: Buffer.from(body.password, 'utf8').toString('base64') }
+    }
     let response: Response
     try {
-      response = await send(new URL(path, origin), { method: 'POST', headers, body: JSON.stringify(body), signal, redirect: 'error' })
+      response = await send(new URL(path, origin), { method: 'POST', headers, body: JSON.stringify(requestBody), signal, redirect: 'error' })
     } catch {
       throw new ApiFailure(timeout.aborted ? 'timeout' : options.signal.aborted ? 'expired' : 'network')
     }
@@ -63,6 +74,7 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
     const rawMessage = payload.message
     const message = typeof rawMessage === 'string' && rawMessage.length <= 240
       && !Object.values(body).some(value => value.length > 0 && rawMessage.includes(value))
+      && (!requestBody.password || !rawMessage.includes(requestBody.password))
       && (token === undefined || !rawMessage.includes(token))
       ? rawMessage.replace(/[\x00-\x1f\x7f]/gu, ' ').trim() || undefined : undefined
     const unauthorized = response.status === 401 || payload.code === 401 || payload.code === '401'

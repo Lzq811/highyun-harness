@@ -14,16 +14,19 @@ describe('HighYun upstream transport', () => {
     expect(() => resolveHighyunApi({ HIGHYUN_API_BASE_URL_PROD: 'https://example.test/path' })).toThrow()
   })
 
-  it('sends the original password without authentication or tenant headers', async () => {
-    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ code: '200', data: { need_select_org: true } }))
+  it.each(['/harness/login', '/harness/login/org'] as const)('sends a UTF-8 Base64 password to %s without authentication or tenant headers', async (path) => {
+    const send = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ code: '200', data: { need_select_org: true } }))
     const call = createHighyunRequest('https://example.test', send)
-    await expect(call('/harness/login/org', { mobile: '13900139000', password: ' test input ', org_id: 'a' }, { signal }))
-      .resolves.toEqual({ need_select_org: true })
-    const [url, request] = send.mock.calls[0]!
-    expect(String(url)).toBe('https://example.test/harness/login/org')
-    expect(Object.fromEntries(new Headers(request?.headers))).toEqual({ 'content-type': 'application/json' })
-    expect(request?.body).toBe(JSON.stringify({ mobile: '13900139000', password: ' test input ', org_id: 'a' }))
-    expect(request?.redirect).toBe('error')
+    const body = { mobile: '13900139000', password: ' test 密码 ', ...(path === '/harness/login/org' ? { org_id: 'a' } : {}) }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(call(path, body, { signal })).resolves.toEqual({ need_select_org: true })
+      const [url, request] = send.mock.calls[attempt]!
+      expect(String(url)).toBe(`https://example.test${path}`)
+      expect(Object.fromEntries(new Headers(request?.headers))).toEqual({ 'content-type': 'application/json' })
+      expect(request?.body).toBe(JSON.stringify({ ...body, password: 'IHRlc3Qg5a+G56CBIA==' }))
+      expect(request?.redirect).toBe('error')
+    }
+    expect(body.password).toBe(' test 密码 ')
   })
 
   it.each([401, '401'])('invalidates only authenticated requests for business code %s', async (code) => {
@@ -49,9 +52,11 @@ describe('HighYun upstream transport', () => {
     const send = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response('not json'))
       .mockResolvedValueOnce(Response.json({ code: 400, message: 'invalid mock-password' }))
+      .mockResolvedValueOnce(Response.json({ code: 400, message: 'invalid bW9jay1wYXNzd29yZA==' }))
     const call = createHighyunRequest('https://example.test', send)
     await expect(call('/harness/login', {}, { signal })).rejects.toMatchObject({ code: 'protocol', publicMessage: 'response JSON' })
     await expect(call('/harness/login', { password: 'mock-password' }, { signal })).rejects.toMatchObject({ code: 'rejected', publicMessage: undefined })
+    await expect(call('/harness/login/org', { password: 'mock-password' }, { signal })).rejects.toMatchObject({ code: 'rejected', publicMessage: undefined })
   })
 
   it('distinguishes transport timeout from caller cancellation', async () => {
