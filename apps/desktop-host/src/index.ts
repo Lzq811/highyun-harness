@@ -10,10 +10,12 @@ import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
+import type {} from '@deepseek-ai/dsh-highyun-account'
 import { localDragResource } from './file-drag.ts'
 import * as sharedTexture from './shared-texture.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
+import { saveHighyunInstaller } from './highyun-update-download.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
@@ -75,13 +77,15 @@ async function main(): Promise<void> {
   let stopping: Promise<void> | undefined
   const dragReads = new Map<number, AbortController>()
   const dragTasks = new Set<Promise<void>>()
+  const highyunUpdates = new Map<number, { abort: AbortController; task: Promise<void> }>()
   const control: {
     updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>
     quitInspection?: ReturnType<typeof installDesktopQuitInspection>
   } = {}
   const stop = (): Promise<void> => stopping ??= (async () => {
     for (const abort of dragReads.values()) abort.abort()
-    await Promise.allSettled(dragTasks)
+    for (const { abort } of highyunUpdates.values()) abort.abort()
+    await Promise.allSettled([...dragTasks, ...Array.from(highyunUpdates.values(), entry => entry.task)])
     // Startup failure is reported by main; shutdown only owns a tree that booted.
     const running = await application.catch(() => undefined)
     await running?.shutdown.shutdown(0)
@@ -94,6 +98,47 @@ async function main(): Promise<void> {
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
     if (message.type === 'shutdown') { void stop(); return }
+    if (message.type === 'highyun-update-cancel') {
+      if ('requestId' in message && typeof message.requestId === 'number') highyunUpdates.get(message.requestId)?.abort.abort()
+      return
+    }
+    if (message.type === 'highyun-update') {
+      if (!('requestId' in message) || typeof message.requestId !== 'number' || !Number.isSafeInteger(message.requestId)
+        || highyunUpdates.has(message.requestId)) return
+      const { requestId } = message
+      const download = 'version' in message && typeof message.version === 'string'
+        && 'destination' in message && typeof message.destination === 'string'
+        ? { version: message.version, destination: message.destination } : undefined
+      const abort = new AbortController()
+      const task = (async () => {
+        try {
+          const platform = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : undefined
+          if (platform === undefined || stopping !== undefined) throw new Error('Highyun update unavailable')
+          const { ctx } = await application
+          const account = ctx.get('highyunAccount')
+          if (account === undefined) throw new Error('Highyun account unavailable')
+          if (download === undefined) {
+            const version = await account.checkDesktopUpdate(platform, abort.signal)
+            await send({ type: 'highyun-update', requestId, version })
+          } else {
+            const response = await account.downloadDesktopUpdate(platform, download.version, abort.signal)
+            try {
+              await saveHighyunInstaller(response, platform, download.destination, abort.signal, (received, total) =>
+                send({ type: 'highyun-update-progress', requestId, received, total }))
+            } finally {
+              await response.body?.cancel().catch(() => undefined)
+            }
+            await send({ type: 'highyun-update', requestId, version: download.version })
+          }
+        } catch {
+          if (!abort.signal.aborted) {
+            await send({ type: 'highyun-update', requestId, version: null, error: 'Highyun update request failed' })
+          }
+        } finally { highyunUpdates.delete(requestId) }
+      })().catch(() => undefined)
+      highyunUpdates.set(requestId, { abort, task })
+      return
+    }
     if (message.type === 'file-drag-cancel') {
       if ('requestId' in message && typeof message.requestId === 'number') dragReads.get(message.requestId)?.abort()
       return

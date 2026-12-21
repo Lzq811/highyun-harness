@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createHighyunRequest, resolveHighyunApi } from '../src/request.ts'
+import { createHighyunRequest, requestHighyunInstaller, resolveHighyunApi } from '../src/request.ts'
 
 const signal = new AbortController().signal
 
@@ -57,6 +57,26 @@ describe('HighYun upstream transport', () => {
     await expect(call('/harness/login', {}, { signal })).rejects.toMatchObject({ code: 'protocol', publicMessage: 'response JSON' })
     await expect(call('/harness/login', { password: 'mock-password' }, { signal })).rejects.toMatchObject({ code: 'rejected', publicMessage: undefined })
     await expect(call('/harness/login/org', { password: 'mock-password' }, { signal })).rejects.toMatchObject({ code: 'rejected', publicMessage: undefined })
+  })
+
+  it.each(['mac', 'windows'] as const)('uses the login token and only sends platform for %s updates', async (platform) => {
+    const binary = new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'application/octet-stream' } })
+    const send = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ code: 200, data: { version: '1.0.4' }, message: 'success' }))
+      .mockResolvedValueOnce(binary)
+    const api = createHighyunRequest('https://example.test', send)
+    const options = { signal, token: 'fake-token' }
+    await expect(api('/harness/version', { platform }, options)).resolves.toEqual({ version: '1.0.4' })
+    await expect(requestHighyunInstaller('https://example.test', platform, options, send)).resolves.toBe(binary)
+    expect(send.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://example.test/admin/harness/version', 'https://example.test/admin/harness/package/download',
+    ])
+    for (const [, request] of send.mock.calls) {
+      expect(request?.method).toBe('POST')
+      expect(request?.body).toBe(JSON.stringify({ platform }))
+      expect(new Headers(request?.headers).get('token')).toBe('fake-token')
+    }
+    expect(binary.bodyUsed).toBe(false)
   })
 
   it('distinguishes transport timeout from caller cancellation', async () => {

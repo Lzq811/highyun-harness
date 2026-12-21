@@ -27,11 +27,40 @@ export class ApiFailure extends Error {
   constructor(readonly code: HighyunLoginError, readonly publicMessage?: string) { super(code) }
 }
 
-type AccountPath = '/harness/login' | '/harness/login/org' | '/harness/logout'
+type AccountPath = '/harness/login' | '/harness/login/org' | '/harness/logout' | '/harness/version'
+
+function highyunHeaders(token?: string): Headers {
+  const headers = new Headers({ 'content-type': 'application/json' })
+  if (token !== undefined) {
+    headers.set('X-Access-Token', token)
+    headers.set('token', token)
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+  return headers
+}
 interface RequestOptions {
   readonly signal: AbortSignal
   readonly token?: string
   readonly invalidate?: (token: string) => Promise<void>
+}
+
+/** Send an authenticated installer request without interpreting the reply as an API envelope. */
+export async function requestHighyunInstaller(
+  origin: string, platform: 'mac' | 'windows', options: RequestOptions & { token: string }, send = fetch,
+): Promise<Response> {
+  const response = await send(new URL('/admin/harness/package/download', origin), {
+    method: 'POST', headers: highyunHeaders(options.token), body: JSON.stringify({ platform }),
+    signal: options.signal, redirect: 'error',
+  })
+  if (response.status !== 200 || response.body === null) {
+    await response.body?.cancel().catch(() => undefined)
+    if (response.status === 401) {
+      await options.invalidate?.(options.token)
+      throw new ApiFailure('expired')
+    }
+    throw new ApiFailure('rejected')
+  }
+  return response
 }
 
 /**
@@ -45,13 +74,8 @@ export function createHighyunRequest(origin: string, send = fetch, timeoutMs = 1
   return async (path: AccountPath, body: Record<string, string>, options: RequestOptions): Promise<unknown> => {
     const timeout = AbortSignal.timeout(timeoutMs)
     const signal = AbortSignal.any([timeout, options.signal])
-    const headers = new Headers({ 'content-type': 'application/json' })
     const { token } = options
-    if (token !== undefined) {
-      headers.set('X-Access-Token', token)
-      headers.set('token', token)
-      headers.set('Authorization', `Bearer ${token}`)
-    }
+    const headers = highyunHeaders(token)
     let requestBody = body
     if (path !== '/harness/logout' && body.password !== undefined) {
       requestBody = { ...body, password: Buffer.from(body.password, 'utf8').toString('base64') }

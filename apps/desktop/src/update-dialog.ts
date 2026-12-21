@@ -51,6 +51,8 @@ export class DesktopUpdateDialog {
   private closing: ReturnType<typeof setTimeout> | undefined
   private active: {
     view: UpdateDialogView
+    signal: AbortSignal | undefined
+    setDetail: (detail: string) => void
     finish: (index: number, retain?: boolean) => void
     respond: (index: number) => Promise<void>
   } | undefined
@@ -149,7 +151,12 @@ export class DesktopUpdateDialog {
           throw error
         }
       }
-      this.active = { view, finish, respond }
+      this.active = { view, signal: options.signal, finish, respond, setDetail: (detail) => {
+        const active = this.active
+        if (active?.view !== view || view.detail === detail || surface.webContents.isDestroyed()) return
+        active.view = view = { ...view, detail }
+        surface.webContents.send(UPDATE_DIALOG_IPC.changed, view)
+      } }
       options.signal?.addEventListener('abort', abort, { once: true })
       if (existing !== undefined) { surface.webContents.send(UPDATE_DIALOG_IPC.changed, view); return }
       const failed = (): void => { if (this.view === surface) { this.cancel(); this.close() } }
@@ -161,6 +168,11 @@ export class DesktopUpdateDialog {
       surface.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       void surface.loadURL(page).catch(failed)
     })
+  }
+
+  /** Update only the prompt owned by this operation. */
+  setDetail(signal: AbortSignal, detail: string): void {
+    if (this.active?.signal === signal) this.active.setDetail(detail)
   }
 
   /** Cancel the displayed prompt without authorizing any operation. */

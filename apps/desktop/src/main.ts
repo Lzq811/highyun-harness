@@ -7,6 +7,7 @@ import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
+import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +42,7 @@ import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLoc
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
+import { HighyunDesktopUpdate } from './highyun-update.ts'
 import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
@@ -392,6 +394,8 @@ async function main(): Promise<void> {
   const resources = runtimeResources()
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
+  const highyunUpdatePlatform = !development && process.platform === 'darwin' ? 'mac'
+    : !development && process.platform === 'win32' ? 'windows' : undefined
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
@@ -511,6 +515,7 @@ async function main(): Promise<void> {
   let returnedAttempt: string | undefined
   let pendingWelcomeNotice: WelcomeNotice | undefined
   let previousAccountStatus: string | undefined
+  let updateAccount: string | undefined
   const assertProductSender = (event: IpcMainInvokeEvent): BrowserWindow => {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
@@ -600,6 +605,12 @@ async function main(): Promise<void> {
           // DeepSeek model account expiry does not affect HighYun workspace entry.
         }, (enabled) => { analyticsEnabled = enabled }, (state) => {
           if (quitting) return
+          const nextAccount = state.status === 'signed-in' ? JSON.stringify([state.identity.mobile, state.identity.org_id]) : undefined
+          if (nextAccount !== updateAccount) {
+            highyunUpdate?.cancel()
+            updateAccount = nextAccount
+            if (nextAccount !== undefined && enteredWorkspace) void openHighyunUpdate(false)
+          }
           if (state.status === 'signed-in' && welcomeWindow !== undefined) void enterWorkspace({ activate: false }).catch(() => undefined)
           const status = state.status === 'signed-out' && state.expired ? 'expired' : state.status
           if (state.status === 'signed-out' && previousAccountStatus !== status
@@ -620,6 +631,7 @@ async function main(): Promise<void> {
         })
       },
       stop: async () => {
+        highyunUpdate?.cancel()
         analyticsEnabled = false
         stopAccount?.()
         try { await host.stop(requireCleanStop) }
@@ -635,11 +647,24 @@ async function main(): Promise<void> {
       updateTasks: (action: 'inspect' | 'lock' | 'unlock') => host.updateTasks(action),
       inspectQuit: () => host.inspectQuit(),
       resolveDragResource: (address: string, signal?: AbortSignal) => host.resolveDragResource(address, signal),
+      checkHighyunUpdate: (signal: AbortSignal) => host.checkHighyunUpdate(signal),
+      downloadHighyunUpdate: (...args: Parameters<DesktopHostProcess['downloadHighyunUpdate']>) => host.downloadHighyunUpdate(...args),
     }
   }, (state) => {
     if (state.phase === 'error') reportFatal(state.failure, 'host')
     else if (!shuttingDown) backendReady = state.phase === 'ready'
   })
+
+  const highyunUpdate = highyunUpdatePlatform === undefined ? undefined : new HighyunDesktopUpdate({
+    platform: highyunUpdatePlatform,
+    host: () => backend.host,
+    window: currentDialogWindow,
+    locale: () => locale,
+    dialog: updateDialog,
+    blocked: () => quitting || isMandatory() || recovery.active,
+  })
+  const openHighyunUpdate = (manual: boolean): Promise<void> =>
+    highyunUpdate?.open(manual).catch(() => { console.error('Highyun update prompt failed') }) ?? Promise.resolve()
 
   const updateErrors = new WeakMap<DesktopUpdateState, Promise<void>>()
   const showUpdateFailure = (state: DesktopUpdateState): Promise<void> => {
@@ -793,7 +818,8 @@ async function main(): Promise<void> {
       }
       return true
     },
-    undefined, undefined, undefined,
+    undefined, () => (highyunUpdate === undefined || isMandatory()) && app.isPackaged
+      && existsSync(join(process.resourcesPath, 'app-update.yml')), undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
     undefined,
@@ -976,7 +1002,7 @@ async function main(): Promise<void> {
           }
           throw error
         }
-      })
+      }, highyunUpdate === undefined || isMandatory())
       if (kind === 'applied') void mandatoryPolicy?.check('channel-change', true).catch((error: unknown) => { console.error(error) })
       return {
         kind,
@@ -1061,7 +1087,7 @@ async function main(): Promise<void> {
                 }
                 configVersion = loaded.configVersion
                 channelState = { ...channelState, unlocked: loaded.unlocked }
-                await updates.switchChannel(loaded.channel, async () => {})
+                await updates.switchChannel(loaded.channel, async () => {}, highyunUpdate === undefined || isMandatory())
                 publishChannel({
                   channel: updates.selectedChannel,
                   unlocked: loaded.unlocked,
@@ -1088,6 +1114,7 @@ async function main(): Promise<void> {
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
+    if (highyunUpdate !== undefined && !isMandatory()) return openHighyunUpdate(true)
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1228,7 +1255,9 @@ async function main(): Promise<void> {
 
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    if (!quitting && (highyunUpdate === undefined || isMandatory())) {
+      void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    }
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
@@ -1486,6 +1515,7 @@ async function main(): Promise<void> {
     if (activate && development && process.env.DSH_DESKTOP_OPEN_DEVTOOLS !== '0') {
       window.webContents.openDevTools({ mode: 'detach' })
     }
+    if (!wasInWorkspace) void openHighyunUpdate(false)
   }
   let openingWelcome: Promise<void> | undefined
   const showWelcome = (): Promise<void> => {
@@ -1591,6 +1621,7 @@ async function main(): Promise<void> {
   const finishQuit = (): void => {
     quitting = true
     shuttingDown = true
+    highyunUpdate?.cancel()
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
@@ -1657,6 +1688,7 @@ async function main(): Promise<void> {
     }, (state) => {
       if (state.error !== 'authentication-required') policyAuthenticationQueued = false
       if (state.blocking) {
+        highyunUpdate?.cancel()
         for (const controller of ordinaryDialogs) controller.abort()
         if (!wasBlocking) updateDialog.cancel()
       }

@@ -66,10 +66,21 @@ type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | {
   readonly activeTasks: boolean
   readonly scheduledTasks: boolean
   readonly error?: string
+} | {
+  readonly type: 'highyun-update'
+  readonly requestId: number
+  readonly version: string | null
+  readonly error?: string
+} | {
+  readonly type: 'highyun-update-progress'
+  readonly requestId: number
+  readonly received: number
+  readonly total: number | null
 }
 
 /** Correlated answer to one shell control request. */
-type DesktopHostControlResponse = Extract<DesktopHostEvent, { readonly requestId: number }>
+type DesktopHostControlResponse = Exclude<Extract<DesktopHostEvent, { readonly requestId: number }>, { type: 'highyun-update-progress' }>
+type HighyunUpdateProgress = (received: number, total: number | null) => void
 
 /** What quitting now would affect, as reported by the Host. */
 export interface DesktopQuitInspection {
@@ -139,6 +150,14 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
         && typeof candidate.scheduledTasks === 'boolean' && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'highyun-update':
+      return Number.isSafeInteger(candidate.requestId) && (candidate.version === null || typeof candidate.version === 'string')
+        && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'highyun-update-progress':
+      return Number.isSafeInteger(candidate.requestId) && typeof candidate.received === 'number'
+        && Number.isSafeInteger(candidate.received) && candidate.received >= 0
+        && (candidate.total === null || (typeof candidate.total === 'number'
+          && Number.isSafeInteger(candidate.total) && candidate.total >= candidate.received))
     default:
       return false
   }
@@ -232,6 +251,7 @@ export class DesktopHostProcess {
   private readonly controlRequests = new Map<number, {
     resolve: (response: DesktopHostControlResponse) => void
     reject: (error: Error) => void
+    progress: HighyunUpdateProgress | undefined
   }>()
 
   /**
@@ -320,6 +340,11 @@ export class DesktopHostProcess {
         else this.fail(new Error('dsh desktop host acknowledged an unrequested shutdown'))
       }
       else if (message.type === 'fatal') this.fail(new DesktopHostFatalError(message.message, message.diagnostic))
+      else if (message.type === 'highyun-update-progress') {
+        const request = this.controlRequests.get(message.requestId)
+        try { request?.progress?.(message.received, message.total) }
+        catch { console.error('Highyun update progress could not be displayed') }
+      }
       else {
         const request = this.controlRequests.get(message.requestId)
         if (message.error === undefined) request?.resolve(message)
@@ -374,10 +399,23 @@ export class DesktopHostProcess {
     return response.resource
   }
 
+  async checkHighyunUpdate(signal: AbortSignal): Promise<string | null> {
+    const response = await this.control({ type: 'highyun-update' }, 20_000, 'Highyun version request timed out', 'Highyun update', signal)
+    if (response.type !== 'highyun-update') throw new Error('Host returned a different control response')
+    return response.version
+  }
+
+  async downloadHighyunUpdate(version: string, destination: string, signal: AbortSignal, progress: HighyunUpdateProgress): Promise<void> {
+    const response = await this.control({ type: 'highyun-update', version, destination }, 3_600_000,
+      'Highyun installer download timed out', 'Highyun update', signal, progress)
+    if (response.type !== 'highyun-update' || response.version !== version) throw new Error('Host did not save the requested installer')
+  }
+
   private async control(
     request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' }
-      | { readonly type: 'file-drag-resource'; readonly address: string },
-    deadlineMs: number, deadlineMessage: string, operation: string, signal?: AbortSignal,
+      | { readonly type: 'file-drag-resource'; readonly address: string }
+      | { readonly type: 'highyun-update'; readonly version?: string; readonly destination?: string },
+    deadlineMs: number, deadlineMessage: string, operation: string, signal?: AbortSignal, progress?: HighyunUpdateProgress,
   ): Promise<DesktopHostControlResponse> {
     const child = this.child
     if (child === undefined || !child.connected || this.failureReported || this.stopping) {
@@ -387,7 +425,9 @@ export class DesktopHostProcess {
     const requestId = this.nextControlId++
     let timer: ReturnType<typeof setTimeout> | undefined
     const abort = (): void => {
-      if (request.type === 'file-drag-resource' && child.connected) child.send({ type: 'file-drag-cancel', requestId }, (_error) => {
+      const cancelType = request.type === 'highyun-update' ? 'highyun-update-cancel'
+        : request.type === 'file-drag-resource' ? 'file-drag-cancel' : undefined
+      if (cancelType !== undefined && child.connected) child.send({ type: cancelType, requestId }, (_error) => {
         // The request still rejects locally if the Host has disconnected.
       })
       const reason: unknown = signal?.reason
@@ -395,7 +435,7 @@ export class DesktopHostProcess {
     }
     try {
       return await new Promise<DesktopHostControlResponse>((resolve, reject) => {
-        this.controlRequests.set(requestId, { resolve, reject })
+        this.controlRequests.set(requestId, { resolve, reject, progress })
         timer = setTimeout(abort, deadlineMs)
         signal?.addEventListener('abort', abort, { once: true })
         child.send({ ...request, requestId }, (error) => { if (error !== null) reject(error) })

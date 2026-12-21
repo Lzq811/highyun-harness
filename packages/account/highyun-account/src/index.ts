@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService, type PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { parseLoginGateway, saveLoginGateway } from './gateway.ts'
-import { ApiFailure, createHighyunRequest, object, resolveHighyunApi, text } from './request.ts'
+import { ApiFailure, createHighyunRequest, object, requestHighyunInstaller, resolveHighyunApi, text } from './request.ts'
 import type { HighyunAccountState, HighyunIdentity, HighyunLoginResult, HighyunOrganization } from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -153,6 +153,41 @@ export class HighyunAccount extends TypertRemoteService {
   async getState(): Promise<HighyunAccountState> {
     this.owner()
     return this.state()
+  }
+
+  private async desktopVersion(platform: 'mac' | 'windows', token: string, signal: AbortSignal): Promise<string> {
+    const data = object(await this.request('/harness/version', { platform }, {
+      signal, token, invalidate: value => this.expire(value),
+    }), 'data')
+    const version = text(data.version, 'data.version').trim()
+    if (version.length > 128 || /[\x00-\x1f\x7f]/u.test(version)) throw new ApiFailure('protocol', 'data.version')
+    if ((await this.stored())?.token !== token) throw new ApiFailure('expired')
+    return version
+  }
+
+  /** Private Desktop Host operation; null means there is no signed-in account. */
+  async checkDesktopUpdate(platform: 'mac' | 'windows', signal: AbortSignal): Promise<string | null> {
+    const record = await this.stored()
+    if (record === undefined) return null
+    if ((tokenExpiry(record.token) ?? Infinity) <= Date.now()) {
+      await this.expire(record.token)
+      return null
+    }
+    return this.desktopVersion(platform, record.token, signal)
+  }
+
+  /** Recheck the assigned version and return the binary response to the private Desktop Host. */
+  async downloadDesktopUpdate(platform: 'mac' | 'windows', version: string, signal: AbortSignal): Promise<Response> {
+    const record = await this.stored()
+    if (record === undefined) throw new ApiFailure('expired')
+    if ((tokenExpiry(record.token) ?? Infinity) <= Date.now()) {
+      await this.expire(record.token)
+      throw new ApiFailure('expired')
+    }
+    if (await this.desktopVersion(platform, record.token, signal) !== version) throw new ApiFailure('rejected')
+    return requestHighyunInstaller(this.api.origin, platform, {
+      signal, token: record.token, invalidate: value => this.expire(value),
+    })
   }
 
   private async finish(peer: PeerScope, attempt: Attempt, data: Record<string, unknown>, orgId?: string): Promise<HighyunLoginResult> {

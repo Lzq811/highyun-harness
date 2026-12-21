@@ -214,7 +214,7 @@ DSH_GATE_CONCURRENCY=1 pnpm run build:artifacts --profile local
 
 构建成功后，将现有服务的工作目录切换到新版，再按 [Web 部署说明](#部署到服务器)重启 Node Host。继续使用相同的持久化 `DSH_HOME`，保留上一版发布目录；不要只替换 `apps/web/dist/`，Web 客户端还依赖同版 Host 和动态插件。上线后验证高云登录、组织选择、模型列表、消息收发和 WebSocket。出现故障可切回上一版目录并重启；如涉及数据迁移，先确认旧版兼容性，必要时按备份恢复预案处理。
 
-#### 3. 桌面端：当前无签名，手动安装
+#### 3. 桌面端：高云版本检查、下载安装包并手动安装
 
 没有 Developer ID、Apple 公证或 Windows 代码签名时，使用本地测试包。各平台从同一个高云提交构建；macOS 两条命令按目标架构选择，Windows 命令在 Windows x64 机器执行：
 
@@ -224,11 +224,15 @@ pnpm run package:desktop:mac:x64:unsigned
 pnpm run package:desktop:win:x64:unsigned
 ```
 
-macOS 下载 `.dmg`，Windows 下载 NSIS `.exe`。这些包不带现有普通应用内更新配置，发新版时由用户退出旧应用后手动覆盖安装。先在目标设备实测旧版到新版，核对应用标识、安装位置、历史会话和设置；不要为安装而关闭系统安全保护。用 `--check` 可以先检查打包条件，但不会生成安装包。
+已打包的桌面端进入已登录工作区时自动检查，也可从菜单选择「检查更新」。Host 使用当前高云登录 Token 向 `/admin/harness/version` 发送 `POST` 请求，参数只有 `platform`（`mac` 或 `windows`）。接口返回的版本只要与已安装版本不一致，就提示可下载；这也包括后台指定较旧版本的情况。Web 端不调用此接口。
 
-#### 4. 桌面端：具备签名后启用应用内更新
+用户确认并选择保存位置后，Host 重新检查分配的版本，再向 `/admin/harness/package/download` 发送相同平台参数。下载接口直接返回安装包：macOS 为 `.dmg`，Windows 为 NSIS `.exe`。有 `Content-Length` 时显示百分比，否则显示已下载量；下载成功后可在文件夹中查看，退出旧应用再手动覆盖安装。取消或下载失败不保留未完成的安装包。后台下载接口不收版本号或架构：联调时须确认它返回该公司、该平台的分配版本，以及 macOS 安装包与目标机器架构匹配。
 
-1. 先接管更新源。当前生产域名仍是 `https://download.deepseek.com`；须让[打包内置地址](apps/desktop-publisher/src/desktop-auto-update-environment.mjs)和[发布配置校验](apps/desktop-publisher/src/desktop-publish-config.ts)统一使用高云自己的 HTTPS 下载域名，同时配置存储、签名凭据和对应环境的强更策略地址。**仅更换上传地址不会改变已安装客户端的更新源。**
+无签名测试包不带旧的 `electron-updater` 普通更新配置，但可以通过高云接口手动下载安装包。先在目标设备实测旧版到新版，核对应用标识、安装位置、历史会话和设置；不要为安装而关闭系统安全保护。用 `--check` 可以先检查打包条件，但不会生成安装包。
+
+#### 4. 桌面端：原 YAML 更新链路与签名发布
+
+1. 高云普通更新走上一节的接口，更新渠道设置不影响公司分配版本。原 YAML 更新流程保留给独立配置的强更策略使用。若要启用该流程，先接管更新源：当前生产域名仍是 `https://download.deepseek.com`；须让[打包内置地址](apps/desktop-publisher/src/desktop-auto-update-environment.mjs)和[发布配置校验](apps/desktop-publisher/src/desktop-publish-config.ts)统一使用高云自己的 HTTPS 下载域名，同时配置存储、签名凭据和对应环境的强更策略地址。**仅更换上传地址不会改变已安装客户端的更新源。**
 2. macOS 正式包需要 Developer ID 签名和 Apple 公证，Windows 正式包需要代码签名。先手动分发一版接入高云更新源的签名包，再发布一个更高版本，验证应用内升级。已安装的无签名测试包不能自动切换到这条链路。
 3. 产品版本、部署环境和更新渠道独立管理。`test` / `production` 选择环境，`stable` / `develop` / `nightly` 选择更新人群。高云普通用户的 `stable` 建议只发布已验收的正式版。测试构建可传 `--build-version`，例如产品基线 `0.2.3-rc.1` 对应 `0.2.3-rc.1.20261218.1`；同一组升级测试沿用 `DOWNLOAD_TEST_RELEASE_ID`。正式发布按产品版本打包，不传 `--build-version`。打包前先确认最终版本。
 

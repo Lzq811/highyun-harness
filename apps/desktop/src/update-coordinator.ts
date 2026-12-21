@@ -126,17 +126,19 @@ export class DesktopUpdateCoordinator {
   }
 
   /**
-   * Persist a UI choice, retire the old target, and check the selected feed.
+   * Persist a UI choice, retire the old target, and optionally check the selected feed.
    * Accepted choices serialize; installation cannot start while any choice is pending.
    * Persistence failure leaves the previous channel and target intact. Cleanup failure
    * suspends updates until another explicit switch successfully retires the target.
    * @param channel - Validated UI choice.
    * @param persist - Atomic settings save; rejects before a choice is applied on failure.
+   * @param checkFeed - Whether to check the feed after saving the channel.
    * @returns Whether the selection changed; healthy repeated choices preserve the current operation.
    */
   switchChannel(
     channel: DesktopUpdateChannel,
     persist: () => Promise<void>,
+    checkFeed = true,
   ): Promise<'applied' | 'unchanged'> {
     this.assertLive()
     if (this.installOperation !== undefined || this.current.phase === 'installing' || this.release.kind === 'handed-off') {
@@ -160,6 +162,10 @@ export class DesktopUpdateCoordinator {
       this.channel = channel
       selectUpdateChannel(this.updater, channel)
       this.configurationError = undefined
+      if (!checkFeed) {
+        this.setState({ phase: 'idle' })
+        return 'applied' as const
+      }
       this.setState({ phase: 'checking' })
       const result = await this.doCheck()
       if (result.phase === 'error') this.setState(result)
