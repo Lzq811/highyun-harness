@@ -9,6 +9,8 @@ import type { WelcomeApi } from '../welcome-api.ts'
 
 type Page = 'entry' | 'key' | 'account'
 
+function onHighyunSignIn(): void {}
+
 /**
  * Render the standalone welcome flow using shell-owned operations and localized copy.
  * Clearing the account attempt returns the sign-in status page to the initial choices.
@@ -37,10 +39,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const keyButton = useRef<HTMLButtonElement>(null)
   const focusEntry = useRef(false)
 
-  function navigate(next: Page) {
+  const navigate = useCallback((next: Page) => {
     pageRef.current = next
     setPage(next)
-  }
+  }, [])
+  const backFromHighyunSignIn = useCallback(() => { navigate('entry') }, [navigate])
   function showAccount(state: AccountView) {
     if (pageRef.current === 'key' || (state.attempt === null && pageRef.current === 'entry')) return
     attemptRef.current = state.attempt
@@ -198,7 +201,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
       </form>
       {api.highyun !== undefined && page === 'account' && <section id="auth-page" className="highyun-welcome-login">
         <HighyunLoginForm actions={api.highyun} locale={api.id}
-          onSuccess={() => {}} onBack={() => { navigate('entry') }} />
+          onSuccess={onHighyunSignIn} onBack={backFromHighyunSignIn} />
       </section>}
       {api.highyun === undefined && <><section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
         hidden={page !== 'account'} aria-live="polite">
@@ -224,7 +227,8 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           if (api.highyun === undefined) void start()
           else navigate('account')
         }}>{m.welcomeSignIn}</button>
-        <button ref={keyButton} id="api-key" className="secondary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
+        {api.highyun === undefined && <button ref={keyButton} id="api-key" className="secondary" type="button"
+          onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>}
       </div>
       <div id="key-actions" className="actions" hidden={page !== 'key'}>
         <button id="save-key" className="primary" type="submit" form="key-form" disabled={busy || draft.trim() === ''}>{m.welcomeKeySave}</button>

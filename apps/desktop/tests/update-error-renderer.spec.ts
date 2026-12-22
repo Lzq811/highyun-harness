@@ -75,6 +75,33 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   expect(backdrop.classList.contains('visible')).toBe(false)
 })
 
+it('updates download progress without replacing or refocusing the cancel button', async () => {
+  const p = page('update-dialog')
+  const state: UpdateDialogView = { revision: 1, locale: 'en', title: 'Update',
+    message: 'Downloading update', detail: 'Waiting for the installer', buttons: ['Cancel download'],
+    cancelId: 0, closeLabel: 'Close', technicalDetails: '', technicalDetailsLabel: '' }
+  const respond = vi.fn(async () => {})
+  let publish!: (view: UpdateDialogView | null) => void
+  const api: UpdateDialogApi = { status: async () => state, respond, subscribe: (listener) => { publish = listener; return () => {} } }
+  Object.defineProperty(p.dom.window, 'dshUpdateDialog', { value: api })
+  p.run()
+  await expect.poll(() => p.element('detail').textContent).toBe(state.detail)
+  const cancel = p.element('actions').querySelector('button')!
+  cancel.focus()
+  publish({ ...state, detail: '12 MiB downloaded' })
+  expect(p.element('detail').textContent).toBe('12 MiB downloaded')
+  publish({ ...state, detail: 'Downloading 42%' })
+  expect(p.element('detail').textContent).toBe('Downloading 42%')
+  expect(p.element('actions').querySelector('button')).toBe(cancel)
+  expect(p.document.activeElement).toBe(cancel)
+  cancel.click()
+  expect(respond).toHaveBeenCalledExactlyOnceWith(state.revision, state.cancelId)
+  publish(null)
+  publish({ ...state, detail: 'Late progress' })
+  expect(p.document.body.classList.contains('visible')).toBe(false)
+  expect(p.element('detail').textContent).toBe('Downloading 42%')
+})
+
 it('keeps mandatory diagnostics expandable without clearing the block or authorizing installation', async () => {
   const p = page('mandatory-update')
   const locale = resolveDesktopLocale('zh-CN')

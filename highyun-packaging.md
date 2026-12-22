@@ -12,6 +12,8 @@ pnpm install --frozen-lockfile
 
 Web、macOS 与 Windows PC 共用 Host 请求配置。`pnpm run dev:web` 和 `pnpm run dev:desktop` 默认选 `dev`；常规 Web 启动和已打包桌面应用默认选 `prod`。构建参数 `--profile local` 不改变登录环境。
 
+Windows 和 macOS 共用桌面欢迎页。高云登录模式下，欢迎页只保留「登录」，不显示上游的「添加 API Key」按钮；Web 和设置页不受影响。
+
 | 环境变量 | 作用 | 默认值 |
 | --- | --- | --- |
 | `HIGHYUN_API_ENV` | 显式选 `dev` 或 `prod` | 由启动方式决定 |
@@ -229,6 +231,8 @@ pnpm run package:desktop:win:x64:unsigned
 用户确认并选择保存位置后，Host 重新检查分配的版本，再向 `/admin/harness/package/download` 发送相同平台参数。下载接口直接返回安装包：macOS 为 `.dmg`，Windows 为 NSIS `.exe`。有 `Content-Length` 时显示百分比，否则显示已下载量；下载成功后可在文件夹中查看，退出旧应用再手动覆盖安装。取消或下载失败不保留未完成的安装包。后台下载接口不收版本号或架构：联调时须确认它返回该公司、该平台的分配版本，以及 macOS 安装包与目标机器架构匹配。
 
 无签名测试包不带旧的 `electron-updater` 普通更新配置，但可以通过高云接口手动下载安装包。先在目标设备实测旧版到新版，核对应用标识、安装位置、历史会话和设置；不要为安装而关闭系统安全保护。用 `--check` 可以先检查打包条件，但不会生成安装包。
+
+签名版验收前，Windows 和 macOS 的插件列表暂时隐藏「自动电脑操作」「Codex 子智能体」「Claude Code 子智能体」。此限制仅影响桌面端展示，不会停用或卸载已有插件。签名版验收通过后，移除 [插件列表](packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx)中的 `HIGHYUN_HIDDEN_DESKTOP_BUNDLES` 及其过滤条件，并更新对应测试。
 
 #### 4. 桌面端：原 YAML 更新链路与签名发布
 

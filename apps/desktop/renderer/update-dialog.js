@@ -19,20 +19,29 @@ document.addEventListener('keydown', event => {
   event.preventDefault()
   controls[next].focus()
 })
+function renderDetail(detail) {
+  const element = document.getElementById('detail')
+  element.textContent = detail
+  element.hidden = detail === ''
+}
 function render(state) {
   if (state === null) {
     responding = true
     document.body.classList.remove('visible')
     return
   }
-  if (view !== undefined && state.revision <= view.revision) return
+  if (view !== undefined && state.revision < view.revision) return
+  if (view !== undefined && state.revision === view.revision) {
+    // Progress changes only the detail; the prompt and its response revision stay intact.
+    if (document.body.classList.contains('visible')) renderDetail(state.detail)
+    return
+  }
   responding = false
   view = state
   document.documentElement.lang = state.locale
   document.title = state.title
   document.getElementById('title').textContent = state.message
-  document.getElementById('detail').textContent = state.detail
-  document.getElementById('detail').hidden = state.detail === ''
+  renderDetail(state.detail)
   document.getElementById('close').disabled = state.busyButton !== undefined
   document.getElementById('close').setAttribute('aria-label', state.closeLabel)
   document.getElementById('technical-details').hidden = state.technicalDetails === ''

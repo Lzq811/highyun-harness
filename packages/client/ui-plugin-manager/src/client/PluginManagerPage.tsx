@@ -143,6 +143,13 @@ function pinnedToMainList(pkg: PackageView): boolean {
   return !MORE_BUNDLES.includes(pkg.name) || pkg.enabled
 }
 
+// HighYun desktop rollout: remove this filter after signed releases are validated.
+const HIGHYUN_HIDDEN_DESKTOP_BUNDLES: ReadonlySet<string> = new Set([
+  '@deepseek-ai/dsh-cua-bundle',
+  '@deepseek-ai/dsh-subagent-codex',
+  '@deepseek-ai/dsh-subagent-claude-code',
+])
+
 /**
  * Where an optional bundle sits on both lists: the `EXTENSION_BUNDLES` in their order, then the bundles neither list
  * ranks, then the held-back ones in theirs, so Codex and Claude Code stay last on the More list.
@@ -1672,6 +1679,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
 
   const desktop = 'dshDesktop' in globalThis
   const listed = state.packages.filter(pkg => !HIDDEN_BUNDLES.has(pkg.name)
+    && !(desktop && HIGHYUN_HIDDEN_DESKTOP_BUNDLES.has(pkg.name))
     && (desktop || !DESKTOP_ONLY_BUNDLES.has(pkg.name))
     && (pkg.listedByDefault !== false || pkg.enabled || pkg.installed || rowsRunning(pkg))
     && (pkg.installed || pkg.official || pkg.error !== undefined))

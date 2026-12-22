@@ -90,6 +90,7 @@ export class HighyunDesktopUpdate {
       parent.setProgressBar(2, { mode: 'indeterminate' })
       const progress = this.options.dialog.show(parent, {
         title, message: messages.updateDownloadInProgress,
+        detail: zh ? '正在等待服务器返回安装包…' : 'Waiting for the server to send the installer…',
         buttons: [zh ? '取消下载' : 'Cancel download'], cancelId: 0, signal: progressSignal,
       }).then(() => { if (!display.signal.aborted) abort.abort() })
       try {
@@ -98,7 +99,7 @@ export class HighyunDesktopUpdate {
           const bytes = new Intl.NumberFormat(id, { maximumFractionDigits: 1 }).format(received / 1_048_576)
           const percent = total === null || total === 0 ? undefined : Math.min(99, Math.floor(received / total * 100))
           if (percent !== undefined) parent.setProgressBar(percent / 100)
-          const amount = `${bytes} MiB`
+          const amount = zh ? `已下载 ${bytes} MiB` : `${bytes} MiB downloaded`
           this.options.dialog.setDetail(progressSignal, percent === undefined ? amount
             : `${formatDesktopMessage(messages.updateDownloading, { percent: String(percent) })} (${amount})`)
         })

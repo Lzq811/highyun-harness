@@ -61,7 +61,8 @@ describe('desktop welcome presentation', () => {
       startSignIn: legacy, analyticsEnabled: async () => false, takeNotice: async () => undefined,
       onAccountState: () => () => {}, saveApiKey: async () => ({ ok: true }), skip: async () => {},
     }} />)
-    fireEvent.click(document.querySelector('#sign-in')!)
+    expect(screen.queryByRole('button', { name: 'Add API Key' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/ }))
     fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '123' } })
     fireEvent.click(screen.getByRole('button', { name: /^Sign in$/ }))
     expect(screen.getByRole('alert').textContent).toBe('Enter a valid 11-digit mobile number.')

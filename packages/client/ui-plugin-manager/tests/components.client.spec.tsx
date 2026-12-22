@@ -908,6 +908,29 @@ describe('PluginManagerPage', () => {
     expect(document.querySelector(`[data-plugin-detail="${name}"]`) !== null).toBe(desktop)
   })
 
+  it.each([false, true])('keeps the deferred experimental bundles off Desktop lists (desktop=%s)', (desktop) => {
+    if (desktop) {
+      vi.stubGlobal('dshDesktop', {})
+      onTestFinished(() => { vi.unstubAllGlobals() })
+    }
+    const names = [
+      '@deepseek-ai/dsh-cua-bundle',
+      '@deepseek-ai/dsh-subagent-codex',
+      '@deepseek-ai/dsh-subagent-claude-code',
+    ]
+    const voice = '@deepseek-ai/dsh-experimental-voice-input-bundle'
+    renderTab({ packages: [...names, voice].map(name => pkg({ name, official: true, optional: true, enabled: true })) })
+    const visible = (name: string) => document.querySelector(`[data-plugin-package="${name}"]`) !== null
+    const check = () => {
+      expect(names.map(visible)).toEqual(names.map(() => !desktop))
+      expect(visible(voice)).toBe(true)
+    }
+    check()
+    fireEvent.click(screen.getByRole('button', { name: en.moreAction }))
+    expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
+    check()
+  })
+
   it.each([false, true])('offers persistent terminals after Timeline with enabled=%s', (enabled) => {
     const name = '@deepseek-ai/dsh-experimental-terminal-bundle'
     const b = renderTab({ packages: [
