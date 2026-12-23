@@ -31,11 +31,13 @@ export class DesktopTray {
     const tray = this.tray
     if (tray === undefined) return
     const { messages } = this.options.locale()
-    tray.setToolTip(messages.aboutProduct)
+    const brand = messages.welcomeBrand
+    const trayLabel = (label: string): string => label.replace(messages.aboutProduct, brand)
+    tray.setToolTip(brand)
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: messages.openApplication, click: () => { this.options.open() } },
+      { label: trayLabel(messages.openApplication), click: () => { this.options.open() } },
       { type: 'separator' },
-      { label: messages.quitApplication, click: () => { this.options.quit() } },
+      { label: trayLabel(messages.quitApplication), click: () => { this.options.quit() } },
     ]))
   }
 

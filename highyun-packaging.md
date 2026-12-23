@@ -146,7 +146,7 @@ pnpm run package:desktop:win:x64:unsigned
 
 签名包的默认产物目录为对应目标下的 `artifacts/`。安装包文件名以 `highyun-harness` 开头，例如 `highyun-harness-<版本>-mac-arm64-unsigned.dmg` 和 `highyun-harness-<版本>-win-x64-unsigned.exe`。如果有按旧文件名前缀查找安装包的脚本，请改用新前缀；之前生成的安装包不会自动更新。macOS 安装后显示为 `HIGHYUN Harness`，Windows 安装和卸载向导、快捷方式和系统应用列表也显示 `HIGHYUN Harness`。新版卸载器为 `Uninstall HIGHYUN Harness.exe`；主程序仍保留内部 `DeepSeek Harness.exe` 文件名以兼容现有安装和 `dsh` 启动脚本。
 
-Windows 托盘和退出确认弹窗复用安装包内的高云 `resources/icon.png`，不再打包上游的鲸鱼托盘图标。macOS 不显示托盘图标。
+Windows 托盘和退出确认弹窗复用安装包内的高云 `resources/icon.png`，不再打包上游的鲸鱼托盘图标。托盘悬停提示及右键菜单使用 `HIGHYUN Harness` 品牌名。macOS 不显示托盘图标。
 
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)
 
