@@ -466,6 +466,10 @@ async function main(): Promise<void> {
   const currentMainWindow = (): BrowserWindow | undefined => mainWindow
   const ordinaryDialogs = new Set<AbortController>()
   const currentDialogWindow = (): BrowserWindow | undefined => welcomeWindow ?? mainWindow
+  const shellProductName = process.platform === 'darwin' || process.platform === 'win32'
+    ? 'HighYun Harness' : locale.messages.aboutProduct
+  const shellMenuLabel = (label: string): string =>
+    label.replace(locale.messages.aboutProduct, shellProductName)
   const updateOverlays = new DesktopUpdateOverlays()
   const updateDialog = new DesktopUpdateDialog(fileURLToPath(new URL('./preload-update-dialog.cjs', import.meta.url)), () => locale, updateOverlays)
   const isMandatory = (): boolean => mandatoryPolicy?.state.blocking === true
@@ -482,7 +486,7 @@ async function main(): Promise<void> {
   // Copy comes from the same locale as the update prompts so the dialog
   // chrome and its content never mix languages.
   const showAbout = async (): Promise<void> => {
-    await ordinaryMessageBox({ type: 'info', title: locale.messages.aboutMenu, message: locale.messages.aboutProduct,
+    await ordinaryMessageBox({ type: 'info', title: shellMenuLabel(locale.messages.aboutMenu), message: shellProductName,
       detail: formatDesktopMessage(locale.messages.aboutVersion, { version: app.getVersion() }),
       buttons: [locale.messages.updateAcknowledge], cancelId: 0 })
   }
@@ -1269,7 +1273,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: shellProductName,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1306,8 +1310,8 @@ async function main(): Promise<void> {
   const platformMenus = (): MenuItemConstructorOptions[] => darwin
     ? [shortcuts.fileMenu(currentDesktopLocale().messages), macEditMenu(currentDesktopLocale().messages), { role: 'windowMenu' }]
     : [{ role: 'editMenu' }]
-  const hideCommands: MenuItemConstructorOptions[] = darwin
-    ? [{ role: 'hide', label: currentDesktopLocale().messages.hideApplication },
+  const hideCommands = (): MenuItemConstructorOptions[] => darwin
+    ? [{ role: 'hide', label: shellMenuLabel(currentDesktopLocale().messages.hideApplication) },
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
     : []
@@ -1315,9 +1319,9 @@ async function main(): Promise<void> {
     // Windows has no system About panel; Electron's fallback is a plain
     // message box, so the shell shows its own dimmed dialog instead.
     process.platform === 'win32'
-      ? { label: currentDesktopLocale().messages.aboutMenu,
+      ? { label: shellMenuLabel(currentDesktopLocale().messages.aboutMenu),
         click: () => { void showAbout().catch((error: unknown) => { console.error(error) }) } }
-      : { label: currentDesktopLocale().messages.aboutMenu, role: 'about' },
+      : { label: shellMenuLabel(currentDesktopLocale().messages.aboutMenu), role: 'about' },
     { type: 'separator' },
     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
@@ -1336,8 +1340,8 @@ async function main(): Promise<void> {
     ] : [],
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
     { type: 'separator' },
-    ...hideCommands,
-    { role: 'quit', ...(darwin ? { label: currentDesktopLocale().messages.quitApplication }
+    ...hideCommands(),
+    { role: 'quit', ...(darwin ? { label: shellMenuLabel(currentDesktopLocale().messages.quitApplication) }
       : process.platform === 'win32' ? { label: currentDesktopLocale().messages.exitApplication } : {}) },
   ]
   const devToolsF12Shortcut: MenuItemConstructorOptions = { role: 'toggleDevTools', visible: false, accelerator: 'F12' }

@@ -148,6 +148,8 @@ pnpm run package:desktop:win:x64:unsigned
 
 Windows 托盘和退出确认弹窗复用安装包内的高云 `resources/icon.png`，不再打包上游的鲸鱼托盘图标。托盘悬停提示及右键菜单使用 `HIGHYUN Harness` 品牌名。macOS 不显示托盘图标。
 
+Windows 和 macOS 的应用菜单与「关于」面板使用 `HighYun Harness`，macOS 菜单的「隐藏」和「退出」也使用该名称，不影响应用安装名或用户数据目录。
+
 参考：[仓库开发文档](docs/development.zh.md) · [桌面打包文档](apps/desktop/packaging/README.zh.md)
 
 ## 双代码推送
