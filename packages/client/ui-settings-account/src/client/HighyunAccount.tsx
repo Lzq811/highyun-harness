@@ -15,7 +15,7 @@ export interface HighyunAccountInjected {
   readonly openLogin: () => void
   readonly signOut: () => Promise<void>
   readonly language: () => string
-  readonly contactUs: () => void
+  readonly contactUs: (() => void) | undefined
 }
 
 export function HighyunAccountMenu({
@@ -35,9 +35,11 @@ export function HighyunAccountMenu({
   const selectMenuItem = useCallback((id: string) => {
     setOpen(false)
     if (id === 'settings') openSettings()
-    else if (id === 'feedback') contactUs()
-    else if (signedIn) setLogout(true)
-    else openLogin()
+    else if (id === 'feedback') contactUs?.()
+    else if (id === 'account') {
+      if (signedIn) setLogout(true)
+      else openLogin()
+    }
   }, [openSettings, contactUs, signedIn, openLogin])
   return <div className={css.root} data-inset={signedIn && wide}>
     {state.status === 'signed-out' && state.expired && dismissedExpiry !== state
@@ -51,7 +53,7 @@ export function HighyunAccountMenu({
       </button>}
       items={[
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />, ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
-        { id: 'feedback', label: t('contactUs'), icon: <IconPaperPlaneOutlineRegular size={14} /> },
+        ...contactUs === undefined ? [] : [{ id: 'feedback', label: t('contactUs'), icon: <IconPaperPlaneOutlineRegular size={14} /> }],
         {
           id: 'account', label: signedIn ? copy.signOut : copy.submit,
           icon: signedIn ? <LogoutIcon /> : <IconUserOutlineRegular size={14} />,

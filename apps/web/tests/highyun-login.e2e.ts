@@ -89,6 +89,7 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     }
     const loginPage = page.getByRole('main', { name: 'Sign in to HighYun', exact: true })
     const openLogin = async (): Promise<void> => {
+      expect(await page.getByRole('menuitem', { name: 'Feedback', exact: true }).count()).toBe(0)
       await page.getByRole('menuitem', { name: 'Sign in', exact: true }).click()
       await loginPage.waitFor()
       await page.getByRole('button', { name: 'Account menu', exact: true }).waitFor({ state: 'hidden' })
@@ -141,6 +142,7 @@ it.skipIf(webSnapshotMode() === 'record')('signs in to HighYun through the authe
     expect(await scaffold.ctx.credentials.resolve(credentialRef(gateway.api_key_env))).toMatchObject({ value: gateway.gateway_token })
     await page.reload()
     await identity.click()
+    expect(await page.getByRole('menuitem', { name: 'Feedback', exact: true }).count()).toBe(0)
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     const signOut = page.getByRole('dialog', { name: 'Sign out', exact: true })
     const confirmSignOut = signOut.getByRole('button', { name: 'Sign out', exact: true })

@@ -110,7 +110,7 @@ it('claims account balance notices from the frame-wide quota chain and declines 
 }, 60_000)
 
 it('shares account actions across seats, publishes dialog ownership, and opens contextual support', async ({ start }) => {
-  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { contactFormUrl: 'https://example.test/form/?prefill_device_model=old&hide_device_model=1', contactSource: 'harness' })
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { feedbackEnabled: true, contactFormUrl: 'https://example.test/form/?prefill_device_model=old&hide_device_model=1', contactSource: 'harness' })
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
@@ -129,7 +129,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   off()
   actions.showLogin(false)
   expect(listener).toHaveBeenCalledTimes(2)
-  actions.contactUs()
+  actions.contactUs!()
   const signedOut = new URL(String(open.mock.calls.at(-1)![0]))
   expect(signedOut.searchParams.has('prefill_uid')).toBe(false)
   expect(signedOut.searchParams.get('hide_uid')).toBe('1')
@@ -140,7 +140,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(entry.inject!()).toBe(c.ctx.slots.entries('settings.launcher')[0]!.inject!())
   expect(entry.inject!()).not.toBe(actions)
   expect(resolveSlotLabel(entry.options.label)).toBe('Account')
-  actions.contactUs()
+  actions.contactUs!()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
   expect(support.searchParams.get('prefill_uid')).toBe('account-user')
   expect(support.searchParams.get('hide_uid')).toBe('1')
@@ -157,7 +157,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(support.searchParams.has('prefill_app_version')).toBe(false)
   c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
-  actions.contactUs()
+  actions.contactUs!()
   const signedOutAgain = new URL(String(open.mock.calls.at(-1)![0]))
   expect(signedOutAgain.searchParams.has('prefill_uid')).toBe(false)
   expect(signedOutAgain.searchParams.get('hide_uid')).toBe('1')
@@ -165,13 +165,27 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
 }, 60_000)
 
+it('does not expose the questionnaire action when feedback is disabled', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { feedbackEnabled: false })
+  const c = await start()
+  expect(operations(c).contactUs).toBeUndefined()
+}, 60_000)
+
+it('keeps Desktop feedback disabled without a bootstrap setting', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, undefined)
+  vi.stubGlobal('dshDesktop', { protocolVersion: 1 })
+  const c = await start()
+  expect(operations(c).contactUs).toBeUndefined()
+}, 60_000)
+
 it('prefills the native device description from the Desktop bridge on every click', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { feedbackEnabled: true })
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async () => 'platform=darwin; os=15.0; app_arch=arm64; cpu=Apple M3; memory_gib=16.0')
   vi.stubGlobal('dshDesktop', { deviceInfo })
   const c = await start()
   const actions = operations(c)
-  actions.contactUs()
+  actions.contactUs!()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
   const first = new URL(String(open.mock.calls.at(-1)![0]))
   expect(first.searchParams.get('prefill_device_info'))
@@ -180,7 +194,7 @@ it('prefills the native device description from the Desktop bridge on every clic
   deviceInfo.mockResolvedValue('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0')
   vi.stubGlobal('screen', { width: 1920, height: 1080 })
   vi.stubGlobal('devicePixelRatio', 1)
-  actions.contactUs()
+  actions.contactUs!()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledTimes(2) })
   expect(new URL(String(open.mock.calls.at(-1)![0])).searchParams.get('prefill_device_info'))
     .toBe('platform=win32; os=10.0; app_arch=x64; memory_gib=32.0; screen_resolution=1920x1080')
@@ -188,11 +202,12 @@ it('prefills the native device description from the Desktop bridge on every clic
 }, 60_000)
 
 it('opens the questionnaire with screen resolution when the native read fails', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { feedbackEnabled: true })
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const deviceInfo = vi.fn(async (): Promise<string> => { throw new Error('platform ipc unavailable') })
   vi.stubGlobal('dshDesktop', { deviceInfo })
   const c = await start()
-  operations(c).contactUs()
+  operations(c).contactUs!()
   await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
   const url = new URL(String(open.mock.calls.at(-1)![0]))
   expect(url.searchParams.get('prefill_device_info')).toBe('screen_resolution=3024x1964')
@@ -202,6 +217,7 @@ it('opens the questionnaire with screen resolution when the native read fails', 
 }, 60_000)
 
 it('reports the account sampled by the click when a native read outlasts a sign-out', async ({ start }) => {
+  vi.stubGlobal(CONTACT_CONFIG_GLOBAL, { feedbackEnabled: true })
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const device = Promise.withResolvers<string>()
   vi.stubGlobal('dshDesktop', { deviceInfo: vi.fn(() => device.promise) })
@@ -210,7 +226,7 @@ it('reports the account sampled by the click when a native read outlasts a sign-
   c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
   c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
-  actions.contactUs()
+  actions.contactUs!()
   c.mock.streams.push('account/watch', { type: 'snapshot', state: view })
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(view) })
   device.resolve('platform=darwin; os=15.0; app_arch=arm64; memory_gib=16.0')

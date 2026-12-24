@@ -25,8 +25,7 @@ export interface Config extends ContactConfig {
 
 /** Configuration projected through the account plugin's shared form. */
 export const Config = z.object({
-  contactFormUrl: ContactConfigFields.contactFormUrl,
-  contactSource: ContactConfigFields.contactSource,
+  ...ContactConfigFields,
   version: OnboardingSettingsFields.version.volatile(),
   step: OnboardingSettingsFields.step.volatile(),
   purpose: OnboardingSettingsFields.purpose.volatile(),
@@ -47,6 +46,7 @@ export function apply(ctx: Context, config: Config): void {
   })
   ctx.on('webserver/index-inject', (table) => {
     table.push({ kind: 'global', name: CONTACT_CONFIG_GLOBAL, value: {
+      feedbackEnabled: config.feedbackEnabled,
       contactFormUrl: config.contactFormUrl, contactSource: config.contactSource,
     } satisfies ContactConfig })
   })
