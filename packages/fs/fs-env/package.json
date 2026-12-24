@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-fs-env",
   "description": "Filesystem operations of a registered execution environment for DeepSeek Harness — the ctx.fs rules applied where the file lives",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "publishConfig": {
     "access": "public"
   },
