@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-highyun-account",
   "description": "HighYun Harness application sign-in",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "publishConfig": { "access": "public" },
   "repository": {
     "type": "git",
